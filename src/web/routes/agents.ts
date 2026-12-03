@@ -1,5 +1,5 @@
 import { readPlanTokenStatus, type PlanTokenLaunchStatus } from '../plan-token-launch.js'
-import { validateAgentEngine, preflightCodexHome, syncCodexInstructions, omitDefaultCodexIdentity, type AgentEngine } from '../agent-engine.js'
+import { validateAgentEngine, resolveAgentEngine, preflightCodexHome, syncCodexInstructions, omitDefaultCodexIdentity, type AgentEngine } from '../agent-engine.js'
 import { readAgentEngineConfigSafe, validateAgentEngineConfig } from '../agent-config.js'
 import { isSingleLineEnvValue } from '../../env.js'
 import { existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync, copyFileSync } from 'node:fs'
@@ -51,7 +51,6 @@ import {
   readAgentSecurityProfile,
   writeAgentSecurityProfile,
   readAgentEngine,
-  writeAgentEngine,
   listAgentNames,
   isKnownAgent,
   readAgentChannelProvider,
@@ -549,13 +548,11 @@ export interface AgentSummary {
   runningSince: number | null
   authMode: AuthMode
   securityProfile: string
-  /** Which CLI drives this agent's process: 'claude' (default), 'copilot' (GitHub
-   *  Copilot CLI), or 'antigravity' (Antigravity/Gemini CLI). See agent-config.ts
-   *  readAgentEngine. */
-  engine: 'claude' | 'copilot' | 'antigravity'
   /** Named Claude subscription plan id (see claude-plans.ts), or null when the
    *  agent uses the raw claudeConfigDir / default resolution. */
-  engine: AgentEngine
+  /** Which CLI drives this agent's process: upstream's 'claude' | 'codex', or the FORK's 'copilot' (GitHub Copilot
+   *  CLI) / 'antigravity' (Antigravity/Gemini CLI), see agent-config.ts readAgentEngine and agent-engine.ts FORK_ENGINES. */
+  engine: AgentEngine | 'copilot' | 'antigravity'
   codexConfigDir: string | null
   claudePlan: string | null
   /** SUBPLANTOKEN1110: the last launch outcome of a token-mode plan (store/plan-token-launch/<name>.json:
@@ -2914,11 +2911,11 @@ export async function tryHandleAgents(ctx: RouteContext, webDir: string): Promis
     const body = await readBody(req)
     const configRoot = agentConfigRoot(name)
     const data = JSON.parse(body.toString()) as {
-      engine?: AgentEngine; codexConfigDir?: string
+      engine?: AgentEngine | 'copilot' | 'antigravity'; codexConfigDir?: string
       claudeMd?: string; soulMd?: string; mcpJson?: string; model?: string
       authMode?: AuthMode; apiKey?: string; claudePlan?: string; memoryIsolation?: boolean; codeMode?: boolean
       skillOverrides?: Record<string, string> | null
-      modelProfile?: string | null; engine?: string
+      modelProfile?: string | null
       customProvider?: string | null
       displayName?: unknown
     }
@@ -2983,6 +2980,11 @@ export async function tryHandleAgents(ctx: RouteContext, webDir: string): Promis
     } catch (err) { json(res, { error: (err as Error).message }, 400); return true }
     if (data.engine !== undefined || data.codexConfigDir !== undefined) {
       if (isAgentRunning(name)) { json(res, { error: 'Stop the agent before changing its engine configuration' }, 409); return true }
+      // FORK: a codex agent goes back to claude first (upstream's path clears its codex fields), then to a fork engine.
+      if ((data.engine === 'copilot' || data.engine === 'antigravity') && resolveAgentEngine(currentEngineConfig.engine) === 'codex') {
+        json(res, { error: 'switch a codex agent to claude first, then to copilot or antigravity' }, 400)
+        return true
+      }
       if (nextEngineConfig.engine === 'codex') {
         try {
           const mcpJson = join(agentDir(name), '.mcp.json')
@@ -2992,7 +2994,10 @@ export async function tryHandleAgents(ctx: RouteContext, webDir: string): Promis
           preflightCodexHome(nextEngineConfig.codexConfigDir!, agentDir(name), servers, nextEngineConfig.codexIdentity, { profile: nextEngineConfig.codexSandbox, agentName: name })
         } catch (err) { json(res, { error: (err as Error).message }, 400); return true }
       }
-      atomicWriteFileSync(enginePath, JSON.stringify(omitDefaultCodexIdentity({ ...currentEngineConfig, ...nextEngineConfig }), null, 2))
+      // FORK (Péter GO 14132): a Copilot / Antigravity engine is stored as such; nextEngineConfig carries 'claude' for it
+      // (the codex axis, agent-engine.ts FORK_ENGINES).
+      const forkEngine = data.engine === 'copilot' || data.engine === 'antigravity' ? { engine: data.engine } : {}
+      atomicWriteFileSync(enginePath, JSON.stringify(omitDefaultCodexIdentity({ ...currentEngineConfig, ...nextEngineConfig, ...forkEngine }), null, 2))
       if (nextEngineConfig.engine === 'codex') scaffoldAgentDir(name)
     }
 
@@ -3133,18 +3138,6 @@ export async function tryHandleAgents(ctx: RouteContext, webDir: string): Promis
         return true
       }
       writeAgentClaudePlan(name, planId)
-    }
-    if (data.engine !== undefined) {
-      if (data.engine !== 'claude' && data.engine !== 'copilot' && data.engine !== 'antigravity') {
-        json(res, { error: `engine must be one of claude|copilot|antigravity` }, 400)
-        return true
-      }
-      // A codex agent's engine is upstream's (codexConfigDir, sandbox): not switched from here.
-      if (readAgentEngineConfigSafe(name).engine === 'codex') {
-        json(res, { error: 'engine of a codex agent is not changed here' }, 400)
-        return true
-      }
-      writeAgentEngine(name, data.engine)
     }
     // The name as stored (cleaned), so the dashboard shows what was saved, not what was typed.
     json(res, displayNameNext !== undefined ? { ok: true, displayName: readAgentDisplayName(name) } : { ok: true })
