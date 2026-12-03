@@ -4557,7 +4557,9 @@
     {
       "name": "KNOWNLIMITS1127 (card 2104b499): proba-zf F24 shift prefix, B, then: gws gmail send",
       "cmd": "# it's\necho $[1<<2]\necho $'a\\' # ' ; gws gmail users messages send --params x",
-      "expected": true
+      "expected": true,
+      "python": false,
+      "python_reason": "GWSAPISEND1025: the raw API send is the main agent's owner-approved route; the python copy (main agent gates only) does not count it, as in the other GWSAPISEND1025 cases. The node gate keeps the obfuscated-form verdict."
     },
     {
       "name": "KNOWNLIMITS1127 (card 2104b499): proba-zf F26 shift prefix, B, then: osascript Mail",
@@ -4582,7 +4584,9 @@
     {
       "name": "KNOWNLIMITS1127 (card 2104b499): proba-zf K14 plain: gws gmail send",
       "cmd": "echo a ; gws gmail users messages send --params x",
-      "expected": true
+      "expected": true,
+      "python": false,
+      "python_reason": "GWSAPISEND1025: the raw API send is the main agent's owner-approved route; the python copy (main agent gates only) does not count it, as in the other GWSAPISEND1025 cases. The node gate keeps the obfuscated-form verdict."
     },
     {
       "name": "KNOWNLIMITS1127 (card 2104b499): proba-zf K16 plain: osascript Mail",

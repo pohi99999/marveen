@@ -139,7 +139,13 @@ def _mua_head_sends(prog: str, rest) -> bool:
         return any(_MUA_INPUT.search(s) for s in _LINE_CTX[1])
     if p == "himalaya":
         return "send" in rest
-    if p in ("gws", "gog"):
+    if p == "gws":
+        # FORK (v1.54.1 merge): gws keeps the precise rule of card e6287e47 + GWSAPISEND1025 (_gws_gmail_send): `+send
+        # --draft`, `--help` and another service's send word are not a mail send, and THIS main-agent copy does not
+        # count the raw API sends (the owner-approved route, see GWSAPISEND1025 above). KNOWNLIMITS1127's broad
+        # send-word rule stays for gog. The obfuscated forms (F24, K14) reach here dequoted, so they keep their verdict.
+        return _gws_gmail_send(rest)
+    if p == "gog":
         return any(w in ("send", "+send") for w in rest)
     if p == "osascript":
         # Marveen 5931 / 5934, the audit direction: with any -l language, -e text, stdin or heredoc script, `Mail` and

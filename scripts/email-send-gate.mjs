@@ -465,7 +465,11 @@ function muaHeadSends(prog, rest) {
     return lineCtx.texts.some((s) => MUA_INPUT.test(s))
   }
   if (p === 'himalaya') return rest.includes('send')
-  if (p === 'gws' || p === 'gog') return rest.some((w) => w === 'send' || w === '+send')
+  // FORK (v1.54.1 merge): gws keeps the precise rule (card e6287e47 + GWSAPISEND1025, gwsGmailSend): +send --draft,
+  // --help and another service's send word are not a mail send; the raw API sends are (sub-agent gate). gog keeps
+  // KNOWNLIMITS1127's broad send-word rule.
+  if (p === 'gws') return gwsGmailSend(rest)
+  if (p === 'gog') return rest.some((w) => w === 'send' || w === '+send')
   if (p === 'osascript') return [rest.join(' '), ...lineCtx.texts].some((s) => OSA_WORDS.test(s)) // Mail + send anywhere
   return false
 }

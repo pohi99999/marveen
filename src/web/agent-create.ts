@@ -279,7 +279,8 @@ export async function createAgentFromSpec(data: Record<string, unknown>, engine?
     atomicWriteFileSync(configPath, JSON.stringify(omitDefaultCodexIdentity({ ...currentConfig, ...engineConfig }), null, 2))
   }
   // FORK (Péter GO 14132): a Copilot / Antigravity agent's engine is written AFTER the merge above, whose engine on the
-  // codex axis is 'claude' for these (agent-engine.ts FORK_ENGINES) and would otherwise overwrite it.
+  // codex axis is 'claude' for these (agent-engine.ts FORK_ENGINES) and would otherwise overwrite it. A plain Claude
+  // agent carries no engine field (upstream T19, since v1.54); both readers default an absent field to 'claude'.
   if (forkEngine !== 'claude') writeAgentEngine(name, forkEngine)
 
   logger.info({ name, description }, 'Generating agent CLAUDE.md and SOUL.md...')

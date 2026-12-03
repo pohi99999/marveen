@@ -108,7 +108,12 @@ describe('done-run wiring in the watchdog sweep: no second injection after prove
   // this chain, so it is deliberately NOT an anchor here (round-4 finding:
   // bounding the lost branch by it left everything after the chain's real end
   // unchecked, and the anchor itself was the wrong mechanism's).
-  const lostEndIdx = SRC.indexOf('taskInflightMap.delete(key)', lostBranchIdx)
+  // FORK (LOSTLOOP913 gap 1): the lost branch opens with an early return for a blind (non-Claude) engine, ending in its
+  // own delete + continue; the branch's terminal delete is the first one AFTER that block.
+  const blindIdx = SRC.indexOf('recordUnverifiedLostIfBlindEngine(entry, now)', lostBranchIdx)
+  const lostBodyIdx = blindIdx > lostBranchIdx && blindIdx < SRC.indexOf('insertPendingTaskRetryIfNew', lostBranchIdx)
+    ? SRC.indexOf('continue', blindIdx) : lostBranchIdx
+  const lostEndIdx = SRC.indexOf('taskInflightMap.delete(key)', lostBodyIdx)
   // Round-5 finding: a semantically identical duplicate spelled with double
   // quotes ("lost-injection") evaded a single-quote count regex. The pattern
   // accepts either quote style and one level of nested parentheses in the

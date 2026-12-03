@@ -41,7 +41,8 @@ vi.mock('../web/agent-config.js', async (orig) => ({
   writeAgentCustomProvider: record('writeAgentCustomProvider'),
   writeAgentSecurityProfile: record('writeAgentSecurityProfile'),
   writeAgentDisplayName: record('writeAgentDisplayName'),
-  // fork: the engine (claude / copilot / antigravity) is written right after the base writes
+  // fork: a copilot / antigravity engine is written after the base writes; a plain Claude agent gets none (upstream T19).
+  // The fork-engine create itself runs on real files in agent-engine-api.test.ts (this harness mocks the scaffold).
   writeAgentEngine: record('writeAgentEngine'),
 }))
 vi.mock('../web/context-guard-store.js', async (orig) => ({
@@ -252,7 +253,6 @@ describe('POST /api/agents: the base writes, in order, with their arguments', ()
       ['writeAgentSettingsFromProfile', 'my-agent', { loadedProfile: 'researcher' }],
       ['seedContextGuardForNewAgent', 'my-agent'],
       ['writeAgentDisplayName', 'my-agent', 'My Agent'],
-      ['writeAgentEngine', 'my-agent', 'claude'],
     ])
   })
 
@@ -265,13 +265,12 @@ describe('POST /api/agents: the base writes, in order, with their arguments', ()
       ['writeAgentSecurityProfile', 'char-min', 'default'],
       ['writeAgentSettingsFromProfile', 'char-min', { loadedProfile: 'default' }],
       ['seedContextGuardForNewAgent', 'char-min'],
-      ['writeAgentEngine', 'char-min', 'claude'],
     ])
   })
 
   it('a blank profile and a blank custom provider count as absent', async () => {
     const r = await post({ name: 'char-blank', description: 'x', model: 'claude-sonnet-5', profile: '   ', customProvider: '   ' })
-    expect(r.writes.map((c) => c[0])).toEqual(['scaffoldAgentDir', 'writeAgentModel', 'writeAgentSecurityProfile', 'writeAgentSettingsFromProfile', 'seedContextGuardForNewAgent', 'writeAgentEngine'])
+    expect(r.writes.map((c) => c[0])).toEqual(['scaffoldAgentDir', 'writeAgentModel', 'writeAgentSecurityProfile', 'writeAgentSettingsFromProfile', 'seedContextGuardForNewAgent'])
     expect(r.writes[2]).toEqual(['writeAgentSecurityProfile', 'char-blank', 'default'])
   })
 })

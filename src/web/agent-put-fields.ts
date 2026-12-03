@@ -15,7 +15,7 @@
 export const AGENT_PUT_WRITABLE_FIELDS = [
   'engine', 'codexConfigDir',
   'claudeMd', 'soulMd', 'mcpJson', 'model',
-  'authMode', 'apiKey', 'claudePlan', 'memoryIsolation', 'engine',
+  'authMode', 'apiKey', 'claudePlan', 'memoryIsolation',
   'modelProfile', 'customProvider', 'codeMode', 'skillOverrides', 'displayName',
 ] as const
 
@@ -34,8 +34,6 @@ export const AGENT_PUT_OWNER_FIELDS = [
   'claudeMd', 'soulMd', 'mcpJson',
   'authMode', 'apiKey', 'claudePlan', 'memoryIsolation',
   'customProvider', 'codeMode', 'skillOverrides', 'displayName',
-  // FORK (Péter GO 14132): the engine decides which program runs this agent.
-  'engine',
 ] as const
 
 /** The owner-only fields present in a PUT body, in AGENT_PUT_OWNER_FIELDS order. A field set to null or '' counts:

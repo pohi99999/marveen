@@ -375,7 +375,7 @@
         "hook": "memory-frontmatter-bash-gate",
         "gate": true,
         "purpose": "Memory frontmatter check for memory files written from Bash (before the write).",
-        "fingerprint": "604bd30b64b43e2259123ca77576ceb8e68248a6d21335aa59acb36878ec50ce"
+        "fingerprint": "9460bad8097d7bef8335c4433033b846d0f9ab4d6dc8c387550c14da8bbb8d15"
       },
       {
         "index": 23,
