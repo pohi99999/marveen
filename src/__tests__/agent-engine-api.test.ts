@@ -310,3 +310,39 @@ it('T20 preserves the display name alongside the engine config when creating a C
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+// FORK, v1.54.1 merge (2026-12-03): the fork's engines (copilot / antigravity, Péter GO 14132) go through the same PUT
+// and POST as upstream's codex, and are stored as such (upstream's validation carries 'claude' for them on the codex
+// axis, agent-engine.ts FORK_ENGINES).
+describe('FORK: copilot / antigravity through the engine API', () => {
+  const engineOf = (name: string) => JSON.parse(readFileSync(join(agentDir(name), 'agent-config.json'), 'utf-8')).engine
+  it('PUT engine copilot, then antigravity, then claude: each is stored as sent', async () => {
+    const dir = agentDir('fork-pilot')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'CLAUDE.md'), '# fork pilot\n')
+    writeFileSync(join(dir, 'agent-config.json'), JSON.stringify({ model: 'claude-sonnet-5-5' }))
+    for (const engine of ['copilot', 'antigravity', 'claude']) {
+      const r = await request('/api/agents/fork-pilot', 'PUT', { engine })
+      expect(r.status, JSON.stringify(r.body)).toBe(200)
+      expect(engineOf('fork-pilot')).toBe(engine)
+      expect(readAgentEngineConfig('fork-pilot').engine).toBe('claude')
+    }
+    // the rest of the config is kept
+    expect(JSON.parse(readFileSync(join(dir, 'agent-config.json'), 'utf-8')).model).toBe('claude-sonnet-5-5')
+  })
+  it('a codex agent is refused a direct switch to a fork engine and keeps codex', async () => {
+    const dir = agentDir('codex-to-fork')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'CLAUDE.md'), '# x\n')
+    writeFileSync(join(dir, 'agent-config.json'), JSON.stringify({ engine: 'codex', codexConfigDir: join(sandbox, 'codex-home-fork') }))
+    const r = await request('/api/agents/codex-to-fork', 'PUT', { engine: 'copilot' })
+    expect(r.status).toBe(400)
+    expect(r.body.error).toMatch(/codex agent to claude first/)
+    expect(engineOf('codex-to-fork')).toBe('codex')
+  })
+  it('POST creates an antigravity agent with its engine stored (written after upstream\'s explicit config merge)', async () => {
+    const r = await request('/api/agents', 'POST', { name: 'agy-new', description: 'fork engine create', engine: 'antigravity' })
+    expect(r.status, JSON.stringify(r.body)).toBeLessThan(300)
+    expect(engineOf('agy-new')).toBe('antigravity')
+  })
+})
