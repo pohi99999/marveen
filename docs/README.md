@@ -44,16 +44,17 @@ Minden lap két szemszögből mutatja be a funkciót:
 
 _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (doctor.sh, CI) elbukik, ha elavult. Kézzel ne szerkeszd. Csak követett fájlokból számol (az `agents/` és a `.mcp.json` host-lokális, ezért nincs itt)._
 
-- Route-modulok (`src/web/routes/*.ts`): **71**, egyedi `/api/...` útvonal-literál bennük: **217**
-- Claude Code hookok (`.claude/settings.json`): **8** esemény, **60** bejegyzés, **38** szkript a `scripts/hooks/` alatt
-- Seed ütemezett feladatok (`scheduled-tasks/`): **7** -- dream-engine, heti-mentes-kulso, ledger-live-drain, memoria-heartbeat, napi-mentes, reggeli-napindito, usage-collect
+- Route-modulok (`src/web/routes/*.ts`): **71**, egyedi `/api/...` útvonal-literál bennük: **219**
+- Claude Code hookok (`.claude/settings.json`): **8** esemény, **62** bejegyzés, **39** szkript a `scripts/hooks/` alatt
+- Seed ütemezett feladatok (`scheduled-tasks/`): **8** -- dream-engine, heti-mentes-kulso, ledger-live-drain, memoria-heartbeat, memoria-konzisztencia, napi-mentes, reggeli-napindito, usage-collect
 - Git-hook telepítők (`scripts/install-*-hook.sh`): **10** -- channel-image, commit-identity, git-guard, hook-proof, prod-tree-guard, review-gate, secret-gate, slack-progress, telegram-image, telegram-progress
-- Dokumentációs lapok a `docs/` alatt: **73**, ebből a fenti táblázat linkel **26**
+- Dokumentációs lapok a `docs/` alatt: **77**, ebből a fenti táblázat linkel **26**
 
 ### Lapok, amiket a fenti táblázat még nem sorol be
 
 - [MIGRATION](MIGRATION.md)
 - [agens-azonositas-api](agens-azonositas-api.md)
+- [agent-browser](agent-browser.md)
 - [agent-budgets](agent-budgets.md)
 - [agent-send-exceptions](agent-send-exceptions.md)
 - [agent-state-observer](agent-state-observer.md)
@@ -86,15 +87,18 @@ _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (d
 - [naplo-audit](naplo-audit.md)
 - [onboarding-uj-asszisztens](onboarding-uj-asszisztens.md)
 - [outgoing-copy-gate](outgoing-copy-gate.md)
+- [quota-notice](quota-notice.md)
 - [scheduled-tasks](scheduled-tasks.md)
 - [security-hardening](security-hardening.md)
 - [sender-role-gate](sender-role-gate.md)
 - [skills-git-forras](skills-git-forras.md)
 - [slack-progress-indicator](slack-progress-indicator.md)
 - [telegram-live-progress](telegram-live-progress.md)
+- [telegram-permission-approvers](telegram-permission-approvers.md)
 - [telegram-progress-indicator](telegram-progress-indicator.md)
 - [telegram-reaction](telegram-reaction.md)
 - [telegram-reply-enforcement-2026-08-02](telegram-reply-enforcement-2026-08-02.md)
+- [test-affected](test-affected.md)
 - [tippek-trukkok](tippek-trukkok.md)
 - [token-usage](token-usage.md)
 - [upstream-ledger](upstream-ledger.md)
