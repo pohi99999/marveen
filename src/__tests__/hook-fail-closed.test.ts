@@ -270,9 +270,12 @@ describe('the real security gates on a disposable copy', () => {
     const entries = (settings.hooks.PreToolUse as { matcher: string; hooks: { command: string }[] }[])
       .flatMap((e) => e.hooks.map((h) => ({ matcher: e.matcher, command: h.command })))
     const security = entries.filter((e) => /outgoing-copy-gate\.py|email-approval-gate\.py|egress-gate\.mjs/.test(e.command))
-    // Fork: upstream's 17 (EMAILMESSAGESMUX1108: both email gates gained a `.*email__messages.*`
-    // entry) + 1 -- the marveen-api MCP tools carry the copy gate too (PR #16, kanban 5f3617d9).
-    expect(security.length).toBe(18)
+    // 17 since EMAILMESSAGESMUX1108: both email gates gained a `.*email__messages.*`
+    // entry for the `email` server's send multiplexer. 18 since GATESLACK1015:
+    // the copy gate on the Slack send tools. 19 since WOOWEBHOOKGATE1130: the
+    // woo-webhook-egress-gate.mjs on create/update_webhook (the regex's egress-gate\.mjs).
+    // Fork: + 1 -- the marveen-api MCP tools carry the copy gate too (PR #16, kanban 5f3617d9).
+    expect(security.length).toBe(20)
     for (const e of security) {
       expect(e.command, e.matcher).toContain(GATE_FAIL_CLOSED_TAG)
       const rel = e.command.match(/scripts\/(hooks\/[a-z-]+\.(?:py|mjs))/)![1]

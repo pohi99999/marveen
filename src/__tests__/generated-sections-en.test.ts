@@ -103,6 +103,7 @@ const NAMES = [MAIN, OWN, SHARED]
 const B = [false, true]
 const CASES: Array<{ id: string; build: () => string }> = [
   { id: 'mcp-list-channel', build: () => sc.buildMcpListChannelBody() },
+  { id: 'mcp-list-channel-short', build: () => sc.buildMcpListChannelShortBody() },
   { id: 'background-checkpoint', build: () => sc.buildBackgroundCheckpointBody() },
   { id: 'pane-at-escape', build: () => sc.buildPaneAtEscapeBody() },
   { id: 'fleet-auth', build: () => sc.buildFleetAuthBody() },
@@ -497,7 +498,7 @@ describe('the retired path of the English text (EGM review Major 2): per languag
 // their English twins are the FORK blocks in agent-scaffold.ts.
 const HU_SOURCE_HASHES: Record<string, string> = {
   'agent-id-header': 'aecb1a3b1848214a',
-  'api-helper': 'b8eeff8bebdff1d1',
+  'api-helper': 'ef9b6257ec9e285f',
   'autonomy': '909f1d98acff1d70',
   'background-checkpoint': '04505f8789507f70',
   'evidence': 'bb88050dd1cff21d',
@@ -507,11 +508,12 @@ const HU_SOURCE_HASHES: Record<string, string> = {
   'claude-md-prompt': '9135b9b0b0945f0d',
   'precompact-prompt': 'ba0d64daf27b1316',
   'mcp-list-channel': 'a7ccf3ed2f0ca342',
+  'mcp-list-channel-short': 'c1583023a1e8fec1',
   'memory-search-label': '9ddf9811134c353e',
   'message-close': 'e29b78836bf9a895',
   'pane-at-escape': '81d1f7d930d89739',
   'skills-path-trap': '68b8d2bf26548a9a',
-  'strict-api': '0eeec47cd845f598',
+  'strict-api': 'd1974e62b2327fc7',
   'system-directive-auth': '9f9b67655bf84872',
 }
 
@@ -529,6 +531,28 @@ describe('generated sections: staleness guard (a Hungarian change needs its Engl
       for (const id of ids) h.update(`${id}\n${CASES.find((c) => c.id === id)!.build().split(tmpRoot).join('<ROOT>')}\n`)
       const digest = h.digest('hex').slice(0, 16)
       expect(HU_SOURCE_HASHES[g], `${g}: the Hungarian body changed; update its English twin, then set the hash to '${digest}'`).toBe(digest)
+    })
+  }
+})
+
+// VAULTRECEPT1126: a vault web-login entry may allow sub-agents only, so the server answers not-allowed to the main
+// agent. Its recipe list must not offer `vault-login` (it points to delegation instead); a sub-agent keeps the recipe.
+describe('the vault-login recipe: delegation for the main agent, the recipe for a sub-agent', () => {
+  for (const lang of [null, 'en'] as const) {
+    it(`${lang ?? 'hu'}: in both the api-helper and the strict-api block`, () => {
+      setLang(lang)
+      const delegate = lang === 'en' ? 'delegate a task that needs a web login to an allowed sub-agent' : 'a webes belépést igénylő feladatot delegáld egy engedélyezett al-ügynöknek'
+      for (const build of [sc.buildApiHelperBody, sc.buildStrictApiBody]) {
+        const main = build(MAIN)
+        expect(main).not.toContain(' vault-login ')
+        expect(main).toContain('vault-logins`')
+        expect(main).toContain(delegate)
+        for (const sub of [OWN, SHARED]) {
+          const body = build(sub)
+          expect(body).toContain(` vault-login ${sub} <id>\``)
+          expect(body).not.toContain(delegate)
+        }
+      }
     })
   }
 })
