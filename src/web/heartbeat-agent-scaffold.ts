@@ -51,6 +51,7 @@ import {
 import { resolveDashboardOrigin } from './agent-scaffold.js'
 import { logger } from '../logger.js'
 import { CHANNEL_PLUGIN_IDS } from './plugin-ids.js'
+import { DISABLED_BUILTIN_PLUGIN_IDS } from './builtin-plugin-ids.js'
 import { HB_METRICS_BLOCK_MARKER } from './heartbeat-metrics-inject.js'
 
 const HEARTBEAT_AGENT_NAME = HEARTBEAT_AGENT_ID
@@ -64,7 +65,8 @@ const HEARTBEAT_AGENT_DIR = join(PROJECT_ROOT, 'agents', HEARTBEAT_AGENT_NAME)
 // main agent's poller for the same getUpdates slot -- see
 // agent-process.ts:137 for the same disable baked into startup).
 const CHANNEL_PLUGIN_DISABLES = Object.fromEntries(
-  Object.values(CHANNEL_PLUGIN_IDS).map(id => [id, false as const])
+  // plus the built-in easel and plugin-authoring plugins (card b9be07bf)
+  [...Object.values(CHANNEL_PLUGIN_IDS), ...DISABLED_BUILTIN_PLUGIN_IDS].map(id => [id, false as const])
 )
 
 // Haiku-class model: the heartbeat job is data-formatting (Calendar

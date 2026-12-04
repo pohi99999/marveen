@@ -148,6 +148,7 @@ export function delay(ms: number): Promise<void> {
 }
 
 import { CHANNEL_PLUGIN_IDS } from './plugin-ids.js'
+import { DISABLED_BUILTIN_PLUGIN_IDS } from './builtin-plugin-ids.js'
 import { ROOT_SANDBOX_ENV } from './root-sandbox-env.js'
 import { exactTmuxTarget, sessionOfTmuxTarget } from '../tmux-target.js'
 import { expandAndValidateConfigDir } from '../config-dir-path.js'
@@ -157,7 +158,10 @@ export { CHANNEL_PLUGIN_IDS }
 
 // Pure: compute the enabledPlugins map for a sub-agent so that exactly its own
 // channel plugin is enabled and every other channel plugin is disabled.
-// Non-channel plugins in `existing` are preserved untouched.
+// Non-channel plugins in `existing` are preserved untouched, except the built-in
+// Claude Code plugins in DISABLED_BUILTIN_PLUGIN_IDS, which are always false:
+// this is the one funnel both agent settings files go through (the isolated
+// config dir's copy and the project-scope agents/<n>/.claude/settings.json).
 //
 // `explicitProvider` MUST be the agent's EXPLICIT per-agent channelProvider
 // (readAgentChannelProvider), or null when unset -- NOT the resolved provider.
@@ -177,6 +181,7 @@ export function scopeChannelPlugins(
   for (const pid of Object.values(CHANNEL_PLUGIN_IDS)) {
     out[pid] = pid === ownPlugin
   }
+  for (const pid of DISABLED_BUILTIN_PLUGIN_IDS) out[pid] = false
   return out
 }
 

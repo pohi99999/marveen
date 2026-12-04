@@ -30,6 +30,7 @@ import { ROOT_SANDBOX_ENV } from './root-sandbox-env.js'
 import { shouldRunBackgroundServices, ALLOW_SECOND_INSTANCE_SERVICES_KEY } from './hook-registration-guard.js'
 import { exactTmuxTarget } from '../tmux-target.js'
 import { injectDbWriteGate, injectEmailSendGate, pythonHookCommand, isUnsafeHookCommand, EMAIL_GATE_MATCHER, failClosedGateRun } from './agent-scaffold.js'
+import { DISABLED_BUILTIN_PLUGIN_IDS } from './builtin-plugin-ids.js'
 
 // =============================================================================
 // Interactive-tmux agent worker (jun.15 subscription migration).
@@ -158,8 +159,9 @@ const CLEAR_READY_BUDGET_MS = 8_000
 // must not end before the old fixed 0.5s sleep would have -- delivery is never
 // earlier than the pre-change code in any path, and strictly later in the corner.
 const CLEAR_READY_SETTLE_MS = 500
-// Channel plugins to force-disable in the worker's isolated settings.json.
-const WORKER_DISABLED_PLUGINS = ['telegram', 'slack-channel']
+// Channel plugins to force-disable in the worker's isolated settings.json, and the built-in easel and
+// plugin-authoring plugins (card b9be07bf).
+const WORKER_DISABLED_PLUGINS = ['telegram', 'slack-channel', ...DISABLED_BUILTIN_PLUGIN_IDS]
 // ~/.claude entries NOT symlinked into the isolated config dir:
 //  - settings.json: we own it (enabledPlugins:{} override).
 //  - CLAUDE.md: skipped so global user memory never tints one-shot gens (refinement #1).

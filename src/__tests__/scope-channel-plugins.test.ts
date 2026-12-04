@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { scopeChannelPlugins, ownChannelProviderForScope, CHANNEL_PLUGIN_IDS } from '../web/agent-process.js'
+import { DISABLED_BUILTIN_PLUGIN_IDS } from '../web/builtin-plugin-ids.js'
 
 const TG = CHANNEL_PLUGIN_IDS.telegram     // telegram@claude-plugins-official
 const SL = CHANNEL_PLUGIN_IDS.slack        // slack-channel@marveen-marketplace
@@ -160,5 +161,38 @@ describe('spawn-time scoping is gated on the own token, not the explicit provide
     const def = SRC.slice(defIdx, callIdx)
     expect(def).toMatch(/ownChannelProviderForScope\(/)
     expect(def).not.toMatch(/readAgentChannelProvider\(/)
+  })
+})
+
+// Card b9be07bf (Péter, Telegram 19837): the built-in easel and plugin-authoring plugins are off in every agent
+// settings file this function feeds; the channel scoping and every other entry stay exactly as they were.
+describe('built-in Claude Code plugins are switched off', () => {
+  const EASEL = 'cc-plugin-easel@builtin'
+  const AUTHORING = 'cc-plugin-plugin-authoring@builtin'
+
+  it('the list names exactly the two built-ins, by their Claude Code ids', () => {
+    expect([...DISABLED_BUILTIN_PLUGIN_IDS]).toEqual([EASEL, AUTHORING])
+  })
+
+  it('both are false for a channel-less agent and for a telegram agent', () => {
+    for (const provider of [null, 'telegram']) {
+      const out = scopeChannelPlugins(provider)
+      expect(out[EASEL]).toBe(false)
+      expect(out[AUTHORING]).toBe(false)
+    }
+  })
+
+  it('an inherited true is forced off; telegram and the other entries are unchanged', () => {
+    const existing = { [TG]: true, [EASEL]: true, [AUTHORING]: true, 'frontend-design@claude-plugins-official': true }
+    const out = scopeChannelPlugins('telegram', existing)
+    expect(out).toEqual({
+      ...scopeChannelPlugins('telegram'),
+      'frontend-design@claude-plugins-official': true,
+    })
+    expect(out[TG]).toBe(true)
+    expect(out[SL]).toBe(false)
+    expect(out[EASEL]).toBe(false)
+    expect(out[AUTHORING]).toBe(false)
+    expect(existing[EASEL]).toBe(true) // the input is not mutated
   })
 })

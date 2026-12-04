@@ -20,6 +20,7 @@ import { logger } from './logger.js'
 import { wrapUntrusted, UNTRUSTED_PREAMBLE } from './prompt-safety.js'
 import { getMainParkedState } from './web/agent-process.js'
 import { CHANNEL_PLUGIN_IDS } from './web/plugin-ids.js'
+import { DISABLED_BUILTIN_PLUGIN_IDS } from './web/builtin-plugin-ids.js'
 
 // Isolation cwd for the heartbeat sub-agent. Keep this OUT of PROJECT_ROOT
 // so the @anthropic-ai/claude-agent-sdk-spawned headless claude does NOT
@@ -62,7 +63,8 @@ const HEARTBEAT_CONFIG_DIR = join(HEARTBEAT_AGENT_CWD, '.claude-config')
 // its own bun poller against the same bot token -> 409 Conflict -> Marveen
 // channel down by 09:02:45. Project-scope `enabledPlugins: false` overrides
 // the user-scope `true` per Claude Code settings precedence.
-const HEARTBEAT_DISABLED_PLUGINS = Object.values(CHANNEL_PLUGIN_IDS)
+// The built-in easel and plugin-authoring plugins are off here too (card b9be07bf).
+const HEARTBEAT_DISABLED_PLUGINS = [...Object.values(CHANNEL_PLUGIN_IDS), ...DISABLED_BUILTIN_PLUGIN_IDS]
 
 interface ClaudeSettings {
   enabledPlugins?: Record<string, boolean>

@@ -256,6 +256,19 @@ describe('isolated config dir keeps the extra plugin enabled (executed)', () => 
     expect(s.enabledPlugins[GROMZO_PLUGIN_ID]).toBe(true)
   })
 
+  it('b9be07bf: the written settings switch the two built-ins off, and keep the shared file\'s other plugins', () => {
+    const claude = join(SANDBOX, 'home', '.claude')
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({
+      enabledPlugins: { [TG]: true, 'cc-plugin-easel@builtin': true, 'frontend-design@claude-plugins-official': true },
+    }))
+    const cfg = ensureIsolatedChannelConfigDir('demo', 'telegram')!
+    const s = JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf-8'))
+    expect(s.enabledPlugins['cc-plugin-easel@builtin']).toBe(false)
+    expect(s.enabledPlugins['cc-plugin-plugin-authoring@builtin']).toBe(false)
+    expect(s.enabledPlugins[TG]).toBe(true)
+    expect(s.enabledPlugins['frontend-design@claude-plugins-official']).toBe(true)
+  })
+
   it('without extras the slack plugin stays OFF (negative control: the scope step still works)', () => {
     const cfg = ensureIsolatedChannelConfigDir('demo', 'telegram')!
     const s = JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf-8'))

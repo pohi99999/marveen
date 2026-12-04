@@ -122,6 +122,17 @@ describe('the worker launches with a strict MCP config of its own', () => {
   })
 })
 
+// Card b9be07bf: the worker's own settings switch off the built-in easel and plugin-authoring plugins, next to
+// the channel plugins; the loop that writes them false is the one ensureWorkerCwd already runs.
+describe('the worker switches the built-in plugins off', () => {
+  it('WORKER_DISABLED_PLUGINS spreads the shared built-in list after the channel plugins', () => {
+    const src = readFileSync(join(ROOT, 'src', 'web', 'agent-worker.ts'), 'utf-8')
+    expect(src).toContain("const WORKER_DISABLED_PLUGINS = ['telegram', 'slack-channel', ...DISABLED_BUILTIN_PLUGIN_IDS]")
+    expect(src).toContain("import { DISABLED_BUILTIN_PLUGIN_IDS } from './builtin-plugin-ids.js'")
+    expect(src).toContain('for (const p of WORKER_DISABLED_PLUGINS) enabledPlugins[p] = false')
+  })
+})
+
 describe('wiring (static)', () => {
   it('ensureWorkerCwd writes the worker settings through withWorkerMailDeny', () => {
     const src = readFileSync(join(ROOT, 'src', 'web', 'agent-worker.ts'), 'utf-8')

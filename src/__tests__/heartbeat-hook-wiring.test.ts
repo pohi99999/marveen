@@ -69,6 +69,12 @@ describe('mergeClaudeSettingsJson (pure contract)', () => {
     expect(JSON.stringify(merged.hooks)).toContain('x.mjs')
     expect(merged.enabledPlugins['telegram@claude-plugins-official']).toBe(false)
   })
+  it('b9be07bf: the built-in easel and plugin-authoring plugins are off, even if the existing file had them on', () => {
+    const merged = JSON.parse(mergeClaudeSettingsJson(JSON.stringify({ enabledPlugins: { 'cc-plugin-easel@builtin': true } })))
+    expect(merged.enabledPlugins['cc-plugin-easel@builtin']).toBe(false)
+    expect(merged.enabledPlugins['cc-plugin-plugin-authoring@builtin']).toBe(false)
+    expect(merged.enabledPlugins['telegram@claude-plugins-official']).toBe(false)
+  })
   it('POSITIVE CONTROL: the pre-fix wholesale render would fail this contract', () => {
     // The old renderClaudeSettingsJson() ignored the existing content entirely;
     // simulating it shows the hooks key vanishing -- exactly the measured bug.
