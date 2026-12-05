@@ -92,6 +92,9 @@ USAGE = """usage: bash scripts/marveen-api.sh <verb> [args]
   kanban-release <card-id> <agent>
   kanban-comment <card-id> <author> <content-file> [--json]
                 (prints the answer without the echoed content; --json prints it whole)
+  kanban-comments <card-id> [--json]
+                (read only: the card's comments, oldest first, one per row: #id date time author [auto] content, the
+                 content whole, a line break shown as \\n; --json the raw answer. An unknown card id is HTTP 404, not [])
   kanban-archive <card-id> [--actor <name>]
   vault-login <agent> <web-login-id>   (logs in, in the agent's own browser; prints the outcome only)
   vault-logins                         (the web logins: id, origin, username, allowed agents; never a password)
@@ -657,6 +660,13 @@ def build_request(verb, args):
             fail_usage('kanban-comment: the content is empty')
         # The answer echoes the whole comment back; the caller wrote it from its own file.
         return 'POST', f'/api/kanban/{card}/comments', {'author': author, 'content': content}, headers, {} if as_json else {'drop_echo': 'content'}
+    if verb == 'kanban-comments':
+        # KANBANCOMMENTSREAD1205 (Marveen 10725): the read side of kanban-comment, GET /api/kanban/<id>/comments. The
+        # route answers 404 for an unknown card, so a mistyped id never reads as "no comments".
+        as_json = take_flag(args, '--json')
+        (card,) = positional(args, 1, verb)
+        check(card, CARD_ID_RE, 'card id')
+        return 'GET', f'/api/kanban/{card}/comments', None, headers, {} if as_json else {'comment_rows': True}
     if verb == 'kanban-project':
         # The dashboard's Projects page groups cards by this field; PUT /api/kanban/<id> already accepts it.
         card, project = positional(args, 2, verb)
@@ -820,7 +830,8 @@ def verb_usage(verb):
     for i, line in enumerate(lines):
         if line == f'  {verb}' or line.startswith(f'  {verb} '):
             j = i + 1
-            while j < len(lines) and lines[j].startswith('                ('):
+            # the notes: every line indented 16+ spaces, a note's second line ('                 ...') included
+            while j < len(lines) and lines[j].startswith(' ' * 16):
                 j += 1
             return '\n'.join(lines[i:j])
     return 'verbs: ' + ', '.join(re.findall(r'^ {2}([a-z-]+)(?= |$)', USAGE, re.M))
@@ -837,6 +848,30 @@ def card_rows(text):
     if not cards:
         return '(0 cards)'
     return '\n'.join(f"{c.get('id')} {c.get('status')} {c.get('assignee')} {c.get('priority')} {c.get('title')}" for c in cards)
+
+def comment_rows(text):
+    """One comment per row: '#id YYYY-MM-DD HH:MM author [auto] content' (content whole; backslash, CR, LF escaped);
+    anything but a JSON list as it came."""
+    try:
+        rows = json.loads(text)
+    except ValueError:
+        return text
+    if not isinstance(rows, list):
+        return text
+    if not rows:
+        return '(0 comments)'
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            return text
+        when = datetime.datetime.fromtimestamp(r.get('created_at') or 0).strftime('%Y-%m-%d %H:%M')
+        auto = ' [auto]' if r.get('automated') else ''
+        # one row per comment: a line break inside author or content must not start a row that looks like another
+        # comment, so \\, CR and LF are escaped
+        esc = lambda v: str(v if v is not None else '').replace('\\', '\\\\').replace('\r', '\\r').replace('\n', '\\n')
+        out.append(f"#{r.get('id')} {when} {esc(r.get('author'))}{auto} {esc(r.get('content'))}")
+    return '\n'.join(out)
+
 
 def memory_rows(text):
     """One memory per row: '#id tier created [upd ...] owner [keywords]' then the WHOLE content (no cut)."""
@@ -970,7 +1005,8 @@ def main(argv):
                 text = json.dumps(answer, ensure_ascii=False)
             except (ValueError, AttributeError):
                 pass  # not the JSON object we expected: print it as it came
-        out = card_rows(text) if flags.get('card_rows') else memory_rows(text) if flags.get('rows') else text
+        out = (card_rows(text) if flags.get('card_rows') else comment_rows(text) if flags.get('comment_rows')
+               else memory_rows(text) if flags.get('rows') else text)
         if flags.get('keep'):
             try:
                 answer = json.loads(text)
