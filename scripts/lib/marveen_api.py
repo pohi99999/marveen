@@ -94,7 +94,8 @@ USAGE = """usage: bash scripts/marveen-api.sh <verb> [args]
                 (prints the answer without the echoed content; --json prints it whole)
   kanban-comments <card-id> [--json]
                 (read only: the card's comments, oldest first, one per row: #id date time author [auto] content, the
-                 content whole, a line break shown as \\n; --json the raw answer. An unknown card id is HTTP 404, not [])
+                 content whole, a line break shown as \\n (every control character escaped); --json the raw answer.
+                 An unknown card id is HTTP 404, not [])
   kanban-archive <card-id> [--actor <name>]
   vault-login <agent> <web-login-id>   (logs in, in the agent's own browser; prints the outcome only)
   vault-logins                         (the web logins: id, origin, username, allowed agents; never a password)
@@ -849,8 +850,22 @@ def card_rows(text):
         return '(0 cards)'
     return '\n'.join(f"{c.get('id')} {c.get('status')} {c.get('assignee')} {c.get('priority')} {c.get('title')}" for c in cards)
 
+# One row per comment: no character inside author or content may end the row, for any reader. Python's
+# str.splitlines() also breaks on VT, FF, FS/GS/RS, NEL, U+2028 and U+2029 (Ellenor 10731), so every C0/C1 control,
+# DEL and the two Unicode separators are escaped, not just CR and LF.
+ROW_BREAK_RE = re.compile('[\x00-\x1f\x7f-\x9f\u2028\u2029]')
+NAMED_ESCAPES = {'\n': '\\n', '\r': '\\r', '\t': '\\t'}
+
+
+def row_escape(v):
+    s = str(v if v is not None else '').replace('\\', '\\\\')
+    return ROW_BREAK_RE.sub(lambda m: NAMED_ESCAPES.get(m.group(), ('\\x%02x' if ord(m.group()) < 0x100 else '\\u%04x')
+                                                       % ord(m.group())), s)
+
+
 def comment_rows(text):
-    """One comment per row: '#id YYYY-MM-DD HH:MM author [auto] content' (content whole; backslash, CR, LF escaped);
+    """One comment per row: '#id YYYY-MM-DD HH:MM author [auto] content' (content whole; backslash and every control
+    or line-separator character escaped, see row_escape);
     anything but a JSON list as it came."""
     try:
         rows = json.loads(text)
@@ -866,10 +881,7 @@ def comment_rows(text):
             return text
         when = datetime.datetime.fromtimestamp(r.get('created_at') or 0).strftime('%Y-%m-%d %H:%M')
         auto = ' [auto]' if r.get('automated') else ''
-        # one row per comment: a line break inside author or content must not start a row that looks like another
-        # comment, so \\, CR and LF are escaped
-        esc = lambda v: str(v if v is not None else '').replace('\\', '\\\\').replace('\r', '\\r').replace('\n', '\\n')
-        out.append(f"#{r.get('id')} {when} {esc(r.get('author'))}{auto} {esc(r.get('content'))}")
+        out.append(f"#{r.get('id')} {when} {row_escape(r.get('author'))}{auto} {row_escape(r.get('content'))}")
     return '\n'.join(out)
 
 
