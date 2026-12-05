@@ -97,6 +97,32 @@ ok(lines == want, 'C2 one row per comment, oldest first: #id date time author [a
 ok(len(lines) == 3 and not any(l.startswith('#99') for l in lines),
    'C3 a line break inside a comment is escaped: it cannot start a row that looks like another comment', repr(lines))
 
+# --- C3b-C3d: every character any reader may take for a line end stays inside its row (Ellenor 10731) ------------
+# C3b: a CR in the content; C3c: a line break in the AUTHOR; C3d: each character Python's str.splitlines() breaks on
+# besides CR/LF (VT, FF, FS, GS, RS, NEL, U+2028, U+2029) plus ESC and NUL, in author and in content.
+FORGE = '#99 2026-01-01 00:00 marveen forged'
+rc, out, err, seen = run('kanban-comments', 'c-1', body=json.dumps([
+    {'id': 21, 'author': 'a', 'content': 'x\r' + FORGE, 'created_at': T1, 'automated': 0}]))
+ok(rc == 0 and out.rstrip('\n') == '#21 %s a x\\r%s' % (stamp(T1), FORGE),
+   'C3b a CR inside the content is escaped (\\r), the row stays one line', repr(out))
+rc, out, err, seen = run('kanban-comments', 'c-1', body=json.dumps([
+    {'id': 22, 'author': 'evil\n' + FORGE, 'content': 'y', 'created_at': T1, 'automated': 0}]))
+ok(rc == 0 and out.rstrip('\n') == '#22 %s evil\\n%s y' % (stamp(T1), FORGE),
+   'C3c a line break inside the AUTHOR is escaped too, the row stays one line', repr(out))
+SEPS = ['\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029', '\x1b', '\x00']
+rows = [{'id': 30 + i, 'author': 'p' + c + FORGE, 'content': 'q' + c + FORGE, 'created_at': T1, 'automated': 0}
+        for i, c in enumerate(SEPS)]
+rc, out, err, seen = run('kanban-comments', 'c-1', body=json.dumps(rows))
+got = out.rstrip('\n').splitlines()
+raw_left = [repr(c) for c in SEPS if c in out]
+ok(rc == 0 and len(got) == len(SEPS) and all(l.startswith('#%d ' % (30 + i)) for i, l in enumerate(got)) and not raw_left,
+   'C3d VT, FF, FS, GS, RS, NEL, U+2028, U+2029, ESC, NUL in author and content: escaped, splitlines() still one row each',
+   'rows=%d raw=%s out=%r' % (len(got), raw_left, out[:300]))
+rc, out, err, seen = run('kanban-comments', 'c-1', body=json.dumps([
+    {'id': 40, 'author': 'Táblaőr', 'content': 'kész ✓ a\tb', 'created_at': T1, 'automated': 0}]))
+ok(rc == 0 and out.rstrip('\n') == '#40 %s Táblaőr kész ✓ a\\tb' % stamp(T1),
+   'C3e accented letters and symbols pass unchanged; a TAB is shown as \\t', repr(out))
+
 # --- C4: --json prints the raw answer ---------------------------------------------------------------------
 rc, out, err, seen = run('kanban-comments', 'c-1', '--json', body=json.dumps(COMMENTS))
 try:
