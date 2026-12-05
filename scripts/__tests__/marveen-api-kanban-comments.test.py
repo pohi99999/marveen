@@ -123,6 +123,27 @@ rc, out, err, seen = run('kanban-comments', 'c-1', body=json.dumps([
 ok(rc == 0 and out.rstrip('\n') == '#40 %s Táblaőr kész ✓ a\\tb' % stamp(T1),
    'C3e accented letters and symbols pass unchanged; a TAB is shown as \\t', repr(out))
 
+# --- C3f-C3g: the class boundaries, pinned code point by code point (Ellenor 10746: L6/L8/L9/L21 survived) ----------
+# C3f: every C0 (0x00-0x1f), DEL and every C1 (0x80-0x9f) comes out escaped, one comment per code point.
+CTRL = [chr(c) for c in list(range(0x00, 0x20)) + list(range(0x7f, 0xa0))]
+rows = [{'id': 100 + i, 'author': 'a', 'content': 'x' + c + 'y', 'created_at': T1, 'automated': 0} for i, c in enumerate(CTRL)]
+rc, out, err, seen = run('kanban-comments', 'c-1', body=json.dumps(rows))
+got = out.rstrip('\n').split('\n')
+names = {'\n': '\\n', '\r': '\\r', '\t': '\\t'}
+want = ['#%d %s a x%sy' % (100 + i, stamp(T1), names.get(c, '\\x%02x' % ord(c))) for i, c in enumerate(CTRL)]
+bad = [(hex(ord(CTRL[i])), g) for i, (g, w) in enumerate(zip(got, want)) if g != w]
+ok(rc == 0 and len(got) == len(CTRL) and not bad,
+   'C3f every C0 code point, DEL and every C1 code point is escaped (\\n \\r \\t by name, the rest \\xNN)',
+   'rows=%d/%d first bad=%r' % (len(got), len(CTRL), bad[:3]))
+# C3g: the neighbours just outside the class pass unchanged: space, '~', NBSP (0xa0) and the General Punctuation
+# block around U+2028/2029 (en/em dash, ellipsis, bullet, quotes, U+2027, U+202A-U+202F).
+KEEP = ' ~\xa0\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u2027\u202a\u202f\u2030'
+rc, out, err, seen = run('kanban-comments', 'c-1', body=json.dumps([
+    {'id': 50, 'author': 'a', 'content': KEEP, 'created_at': T1, 'automated': 0}]))
+ok(rc == 0 and out.rstrip('\n') == '#50 %s a %s' % (stamp(T1), KEEP),
+   'C3g space, ~, NBSP, dashes, quotes, bullet, ellipsis and U+2027/U+202A-U+2030 pass unchanged (only U+2028/2029 escaped)',
+   repr(out))
+
 # --- C4: --json prints the raw answer ---------------------------------------------------------------------
 rc, out, err, seen = run('kanban-comments', 'c-1', '--json', body=json.dumps(COMMENTS))
 try:
