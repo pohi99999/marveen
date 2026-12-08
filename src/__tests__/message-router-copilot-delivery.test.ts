@@ -74,6 +74,9 @@ vi.mock('../web/voice-directive.js', () => ({
   resolveAgentChannelStateDir: () => '/tmp/none',
 }))
 
+// v1.55.0 upstream sync: the router schedules a delivery-progress check (62336289); stubbed as upstream's router tests do
+vi.mock('../web/delivery-progress-runtime.js', () => ({ scheduleDeliveryProgressCheck: vi.fn() }))
+
 vi.mock('../web/agent-config.js', () => ({
   readAgentRemoteHost: () => null,
   readAgentVoiceConfig: () => ({ responseMode: 'text' }),

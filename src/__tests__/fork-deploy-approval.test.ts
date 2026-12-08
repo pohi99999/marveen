@@ -226,7 +226,7 @@ describe('2. the spec is measured in git; a state that does not allow the deploy
 
   it('a subject with a look-alike letter or a bidi character: 400; Hungarian letters pass', async () => {
     expect((await file(7, prHead(7, { subject: 'fix: Ellenőr аdmin' }))).status).toBe(400)
-    expect((await file(7, prHead(7, { subject: 'fix: safe‮evil' }))).status).toBe(400)
+    expect((await file(7, prHead(7, { subject: 'fix: safe\u202Eevil' }))).status).toBe(400)
     expect(unshowableSubject('docs: két javítás az Ellenőr szerint (#60)')).toBeNull()
     expect(unshowableSubject('x y')).toContain('U+00A0')
     expect(deployApprovals()).toEqual([])

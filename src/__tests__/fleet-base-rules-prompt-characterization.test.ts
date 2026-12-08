@@ -101,36 +101,46 @@ const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
 // FORK (SKILLSGIT914): re-measured on the fork merge of v1.51.0. The fork's prompt differs from upstream's only in the
 // skill section (one git-managed tree, <repo>/.claude/skills, commit + push; no skill-propose recipe); every other
 // byte is upstream's. Diffed variant by variant before these values were written.
+// Re-measured on the v1.55.0 merge (SCAFFOLDTZ1206 time section, hostTz): all 16 variants diffed against clean
+// v1.55.0, the only difference is the fork skill section (26-27 lines).
 const EXPECTED: Record<string, string> = {
-  'en:own-curl:drive=none': '7aa909e8366b5a64d2cd66d79ffcbc03eaadbd27031ef71c1a2d9330b80b9c18',
-  'en:own-curl:drive=set': 'df65a5b88b02fcd9c69a6855725649af2df9dd4a90dfae773f69918ec869ecbb',
-  'en:own-helper:drive=none': 'f8003887b11dd58b1b6ccec452253f90c8b2f9f512c56ed8f3b7eb55c73e2b01',
-  'en:own-helper:drive=set': 'd9d9ad850ab8a64aa38c965814d75f9bcd619a953fab41df28de423e44ea6ae4',
-  'en:shared-curl:drive=none': '79c00b410e132b537cff5d6f08bcddd2f8abfd8ce419b4307b7390103e54d685',
-  'en:shared-curl:drive=set': '603a6173ac2a366060e8dc91acf95ebbcc15542327459e4d2b63014c0999331a',
-  'en:shared-helper:drive=none': '16ccabd568be2fd794f828f4ae27d6241b8b4230468f1780214668b1c44dbfd0',
-  'en:shared-helper:drive=set': 'b5d799d147eb84ff11bbe2fb5302619aab83466513d8ca77408e2420f9ec48f0',
-  'hu:own-curl:drive=none': '4f78ac0be3a5cb6b58b33ca74881c2bbbc0efcd590e1465dbaff322fee8b8fa2',
-  'hu:own-curl:drive=set': 'abf0ee54c087fc6d3bca34859e403ca7d5f2d90350c0975f6780dafee1fc3acb',
-  'hu:own-helper:drive=none': '001b8553488baf4944c14a151bd7e83401108ebe3a666e3fe737d073b2805e76',
-  'hu:own-helper:drive=set': '9c0ac0cef503b35ce077698e8a817c28f9f7e13ecd4bea185736f623f93daae3',
-  'hu:shared-curl:drive=none': '366e6990f21a79b9e942e51f55ce61f740421f528ebcf3664c05cb62e208cda9',
-  'hu:shared-curl:drive=set': '202c1a13b06016da81d268be745b320a815085ff83844a7ae5948aeb57c89bac',
-  'hu:shared-helper:drive=none': 'e85d1cab951380365712e3a6508a825afc8e5734a031d1ec8b2a962e16689564',
-  'hu:shared-helper:drive=set': 'fdf1c66110645f3a6a27dcd788923cc4d3f699eb34d0639b85ad1473a5b1e57e',
+  'en:own-curl:drive=none': '4957970cbcb4d367e7ecb19f04145bea19fc6396b38b95e5e42c4aa83d18de3c',
+  'en:own-curl:drive=set': 'c3bcd120fab84cc3395c52dcd025ce4e8d7949752998ea59b63580692ec2b8af',
+  'en:own-helper:drive=none': 'ab433b885682e6387dcb3918d1aac8487415e46978da84389b0aae7defd9a3ed',
+  'en:own-helper:drive=set': 'eaef6067e8225266f63eb96ab1b9e20fd135f8b8aa01e784129cbd7123632980',
+  'en:shared-curl:drive=none': '9f6b0ea35dc2d1ed7e66f739c19d50be87b51d400a35cfc1ef9346992f22b604',
+  'en:shared-curl:drive=set': '8c21205638fa074f2e79e06bc459da627e5ae4522e460e587d8fd8f4448d103f',
+  'en:shared-helper:drive=none': 'c4dafd58b50aa24cdd5ba3260e968373e9f5d825de7f80bf0f05176d1fdb63f7',
+  'en:shared-helper:drive=set': '64ad0bf64308beee7025888c4b6b70c2565f186fa611b62878972659dcf1d928',
+  'hu:own-curl:drive=none': 'c8e3918eef713c2763d833d1158d22cfee0a32a7e2bf51d5bf81056abb3decbb',
+  'hu:own-curl:drive=set': '65d66ccc48a2bde90cbc099cac0d2f9c3c5afac7d701182c767e4c49645c12dc',
+  'hu:own-helper:drive=none': 'cb48278a87b7d523a00b44dabbddcc15ca17f8f5c126922dd7880320d27f93c9',
+  'hu:own-helper:drive=set': '44e731c732b8f3d2c13d7758ab4b9df58a530cf77142b690ff916f8d3bbe2d66',
+  'hu:shared-curl:drive=none': '4ff37e99bfc4889f74cfc1786d8b6396faec41f5f9b131015966746998744ec7',
+  'hu:shared-curl:drive=set': '4a1bea10d2452c1d5ec55bb54b8a9776a9b236bec1f4cffeda8c5879786faff1',
+  'hu:shared-helper:drive=none': 'b43c2563f6ba23c13bd7d88e9a8a430c37140858bf8fd0faae0c0288e6248831',
+  'hu:shared-helper:drive=set': '3313cea3837b2aaa457cdf332543cc55093319357c0ba0893967fe623b3e51bd',
 }
 
 describe('the sub-agent creation prompt is byte-identical across the fleet base rules lift (N12)', () => {
   it('every variant of language, helper, own token and Drive folder hashes as before', async () => {
     const actual: Record<string, string> = {}
-    for (const lang of ['hu', 'en'] as const) {
-      for (const name of ['own-helper', 'own-curl', 'shared-helper', 'shared-curl']) {
-        for (const d of ['', 'DRIVEFOLDER123']) {
-          const p = await promptFor(lang, name, d)
-          expect(p.length).toBeGreaterThan(1000)
-          actual[`${lang}:${name}:drive=${d ? 'set' : 'none'}`] = sha(p)
+    // The prompt names the host zone (SCAFFOLDTZ1206): pinned to the mocked APP_TZ, so the hashes hold on every host.
+    const savedTz = process.env.TZ
+    process.env.TZ = 'Europe/Budapest'
+    try {
+      for (const lang of ['hu', 'en'] as const) {
+        for (const name of ['own-helper', 'own-curl', 'shared-helper', 'shared-curl']) {
+          for (const d of ['', 'DRIVEFOLDER123']) {
+            const p = await promptFor(lang, name, d)
+            expect(p.length).toBeGreaterThan(1000)
+            actual[`${lang}:${name}:drive=${d ? 'set' : 'none'}`] = sha(p)
+          }
         }
       }
+    } finally {
+      if (savedTz === undefined) delete process.env.TZ
+      else process.env.TZ = savedTz
     }
     expect(actual).toEqual(EXPECTED)
   })

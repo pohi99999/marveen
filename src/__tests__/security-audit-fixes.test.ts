@@ -64,10 +64,13 @@ describe('voice TTS directive never carries the dashboard token value', () => {
     expect(STORE_DIR).toBe(tmpStore)
   })
 
-  it('references the token file instead of embedding its contents', () => {
+  // v1.55.0 (COMTEXHELPER1205): the directive runs the helper's tts verb, which reads the token itself, so the prompt
+  // text carries neither the token value nor the token file's path.
+  it('names neither the token value nor the token file: the helper reads it', () => {
     const d = buildTtsDirective({ chatId: '1', agentId: 'a', voiceModel: 'v' })
     expect(d).not.toBeNull()
     expect(d!).not.toContain(token)
-    expect(d!).toContain(`Bearer $(cat '${tokenPath}')`)
+    expect(d!).not.toContain(tokenPath)
+    expect(d!).toMatch(/marveen-api\.sh'? tts /)
   })
 })

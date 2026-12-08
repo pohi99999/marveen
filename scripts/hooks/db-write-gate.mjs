@@ -153,7 +153,10 @@ function workerHomeTargets(homeRel) {
 // The caller's OWN agent directory stays free (`notCaller`): that is how an agent learns, writing its own skills,
 // rules and CLAUDE.md (Laci, 2026-11-18). The main agent is not on this list. The dashboard's writes (scaffold,
 // skill approval) are not tool calls.
-const INSTRUCTION_SURFACES = [{ sub: 'CLAUDE.md' }, { sub: 'CLAUDE.local.md' }, { sub: '.claude/CLAUDE.md' },
+// SOULNOLOAD1114 (Dani, #3276): SOUL.md too. Its text is copied into the same directory's CLAUDE.md on every start
+// (agent-scaffold.ts ensureSoulSection), so it is an instruction surface like the CLAUDE.md, with the same rule: the
+// root's and another agent's are denied, the own one is free.
+const INSTRUCTION_SURFACES = [{ sub: 'CLAUDE.md' }, { sub: 'CLAUDE.local.md' }, { sub: '.claude/CLAUDE.md' }, { sub: 'SOUL.md' },
   ...['rules', 'skills', 'commands', 'agents', 'output-styles'].map((d) => ({ sub: `.claude/${d}`, dir: true }))]
 const CONFIG_INSTRUCTION_SURFACES = [{ sub: '.claude-config/CLAUDE.md' },
   ...['rules', 'commands', 'output-styles'].map((d) => ({ sub: `.claude-config/${d}`, dir: true }))]
@@ -293,6 +296,13 @@ export const PROTECTED_INSTALL_PATHS = [
   // file, and the dashboard offers the Hostinger AI Router only when it says "hostinger". A written one would offer a
   // billed router on an install that is not a Hostinger one.
   { rel: 'store/.platform' },
+  // The gate launcher's two owner markers (HOOKFAILCLOSED1202, scripts/hooks/gate-run.sh): .gate-run-v2 turns the
+  // clean-env / deadline path on for every gate, .gate-crash-failopen lets a FAILED gate's call through in an
+  // emergency. An agent that could create the second one, or delete the first, would loosen every gate at once.
+  { rel: 'store/.gate-run-v2' },
+  { rel: 'store/.gate-crash-failopen' },
+  // The python3 the launcher runs python gates with (src/web/gate-launcher.ts): a written one would run instead of them.
+  { rel: 'store/.hook-python' },
   // The per-agent launch files the dashboard derives from the owner's switches and every restart path reads
   // (WDSANDBOXMARKER1119): store/bash-sandbox/<id>.settings.json, the --settings file of an agent on
   // BASH_SANDBOX_AGENTS, and store/code-mode/<id>.on, the Code Mode marker. Only the dashboard's start and the
@@ -306,6 +316,9 @@ export const PROTECTED_INSTALL_PATHS = [
   // The scoped board's colleague logins (PR #2929, same class as #2912 B1): an agent that adds an account with a hash it
   // knows, or bumps a person's role, signs in as that colleague. Only the owner API and the CLI write it.
   { rel: 'store/colleague-accounts.json' },
+  // Who added which colleague vault key (store/colleague-vault-keys.json, "Kulcs hozzáadása az ügynökömnek"): an agent
+  // that writes itself in as a key's owner could have its colleague overwrite another key. Only the dashboard writes it.
+  { rel: 'store/colleague-vault-keys.json' },
   // The outgoing-mail signature and the calendar invite allowlist (PR #2983 review, Dani B2/B4). The signature folder
   // (signature.html, bekezdes-sablon.html and the inline images) is what scripts/graph-mail.ts --signature puts under
   // every signed letter; the sender check binds its bytes into the approval, and this keeps them from changing between
@@ -1734,11 +1747,36 @@ export function runsWrittenFile(segs, k, targets, cmd) {
     if (rest.length && wrapperRunsItsArgs(segs, j, rest, names)) return true
     if (rest.length && assigns.some((a) => names.some((t) => wordNamesFile(a.value, t)))) return true
     if (subsName && substAsCode(rest, name)) return true
-    // (e) a here-string to a shell holding a substitution that reads the file (bash <<< "$(cat f)") needs no rule here:
-    // the gate denies it without one (on develop too); a dedicated check here survived as a mutant every gate test and
-    // five probe forms (sh -s, zsh with a backtick, python3, $(<f), the path in a variable).
+    // (e) a here-string holding a substitution that reads the file (bash <<< "$(cat f)"). This used to need no rule: the
+    // shared parser could not read `<<<` and the command fell to the fail-closed reading. Since the parser reads `<<<`
+    // as one operator (self-pace-gate, 7d03a5e26) the gate decides it here, and fail-closed: denied unless every
+    // program the text reaches is a known data-only reader.
+    if (subsName && s.own.includes('<<<') && !hereStringOnlyReachesReaders(segs, j)) return true
   }
   return false
+}
+
+// Programs that only read the text on their stdin as data and cannot run it or write a file named in it. A list of
+// runners cannot be complete (any interpreter, scheduler, remote shell or tool with a shell escape reads stdin), so the
+// here-string rule asks the opposite question. Kept short on purpose: an entry here is a promise about every option.
+const STDIN_DATA_READERS = new Set(['wc', 'grep', 'head', 'tail', 'cut', 'tr', 'cat', 'jq'])
+// True when the here-string's segment and every segment a pipe takes its stdin on to start with one of those readers,
+// with no wrapper, compound keyword, group or process substitution in the span. Anything else is false (deny).
+function hereStringOnlyReachesReaders(segs, j) {
+  for (let m = j; m < segs.length; m++) {
+    if (m > j && !/^\|&?$/.test(segs[m - 1].sep ?? '')) break
+    const own = segs[m].own ?? ''
+    if (/[<>]\(/.test(own)) return false
+    // Output sent to a descriptor (>&3, >&"${COPROC[1]}") or to a variable target (> "$f") leaves the span this rule
+    // can follow: the reader would hand the text to whatever holds that descriptor. 2>&1 and 1>&2 stay allowed.
+    if (/>&\s*\S|>\|?\s*["']?\$/.test(own.replace(/[12]>&[12](?![0-9])/g, ''))) return false
+    const words = wordsOf(own)
+    if (!words || !words.length) return false
+    const { rest, wrapped } = unwrapRun(words)
+    if (wrapped || !rest.length) return false
+    if (!STDIN_DATA_READERS.has(String(segCommand(rest)).split('/').pop())) return false
+  }
+  return true
 }
 
 // GATEPATHNORM1118: the run checks compare names as the command spells them. The same file spelled another way (a
@@ -3364,7 +3402,7 @@ const LIMIT_MSG =
 
 export const DB_GATE_MSG =
   'Biztonsagi DB-iras TILTOTT (APPROVALDBGATE1030, minden ugynokre, a fo ugynokre is). NEM irhatod a ' +
-  'dashboard adatbazisanak biztonsagi tablait (approvals, approval_events, approval_slack_posts, approval_teams_cards, approval_gromzo_posts, agent_create_specs, schedule_command_specs, fork_deploy_specs, auth_sessions, dashboard_users, ' +
+  'dashboard adatbazisanak biztonsagi tablait (approvals, approval_events, approval_slack_posts, approval_teams_cards, approval_gromzo_posts, approval_telegram_posts, approval_telegram_state, agent_create_specs, schedule_change_specs, voice_action_specs, schedule_command_specs, fork_deploy_specs, auth_sessions, dashboard_users, ' +
   'device_keys, vault_ssh_keys, support_consents, support_password_state, approver_scopes, custom_commands, inbound_sig_log) semmilyen programmal (sqlite3, python, node, heredoc), ' +
   'az agent_messages-be NEM irhatsz foglalt vagy ismeretlen feladot (koordinator, hangcsatorna, system, gazda-hangu id) es kezbesitesi jelzot ' +
   '(stop_authorized, urgent, priority, affects_current_work), mas feladojanak sorat nem irhatod at (CHANINBOUNDFORGE1125), es NEM irhatod fajl ' +
@@ -3537,6 +3575,9 @@ if (!isMainThread && workerData?.dbWriteGateWorker) {
     parentPort.postMessage({ ok: false, error: String(err?.stack ?? err) })
   }
 } else if (isMainThread && isInvokedDirectly()) {
+  // HOOKVERDICT1202: the main branch ran. The launcher lets an exit 0 through only with this mark. Loaded here, not
+  // statically: a missing helper leaves no mark (the launcher then denies), it never breaks the gate itself.
+  try { (await import('./gate-verdict.mjs')).markGateEntered() } catch { /* no helper, no mark */ }
   if (onDisposableCloud()) allow()
   process.on('uncaughtException', (err) => deny(FAIL_CLOSED_MSG(err?.message ?? err)))
   process.on('unhandledRejection', (err) => deny(FAIL_CLOSED_MSG(err?.message ?? err)))

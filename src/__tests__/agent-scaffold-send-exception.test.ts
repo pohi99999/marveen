@@ -192,7 +192,7 @@ describe('approval-gate removal is exact-command', () => {
   // EMAIL_APPROVAL_COMMAND is module-private; rebuild it with the same exported
   // builder the scaffold itself composes it from.
   const approvalCommand = failClosedGateRun(
-    'python3 -I -S "$CLAUDE_PROJECT_DIR/scripts/hooks/email-approval-gate.py"', 'email-approval-gate.py', 10,
+    'python3 -I -S "$CLAUDE_PROJECT_DIR/scripts/hooks/email-approval-gate.py"', 'email-approval-gate.py', 10, '$CLAUDE_PROJECT_DIR',
   )
   // FORK: the fork's gate entries carry onFailure: block (card a62a27ce), and its shell matcher is two names (MONITORGATE1030).
   const approvalHook = { type: 'command', command: approvalCommand, timeout: 10, onFailure: 'block' }

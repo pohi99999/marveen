@@ -33,7 +33,7 @@ const START = '<!-- DOC_STATS_START -->';
 const END = '<!-- DOC_STATS_END -->';
 const INDEX = 'docs/README.md';
 
-const rd = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+const rd = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 const listDirs = (rel) => (exists(rel) ? fs.readdirSync(path.join(ROOT, rel), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : []);
 const listFiles = (rel, re) => (exists(rel) ? fs.readdirSync(path.join(ROOT, rel)).filter((f) => re.test(f)).sort() : []);

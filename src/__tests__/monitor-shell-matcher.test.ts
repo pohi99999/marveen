@@ -71,7 +71,8 @@ describe('MONITORGATE1030: shell-command gates fire on Monitor', () => {
     writeAgentSettingsFromProfile(TEST_AGENT, profile)
     const pre = JSON.parse(readFileSync(agentSettingsPath(TEST_AGENT), 'utf-8')).hooks.PreToolUse as Group[]
     const shellGates = pre.filter((g) => fires(g.matcher, 'Bash') && g.matcher !== '*')
-    const scripts = shellGates.flatMap((g) => (g.hooks ?? []).map((h) => (h.command ?? '').match(/[\w-]+\.(?:py|mjs|sh)/)?.[0]))
+    // v1.55.0: a gate command now starts with the gate-run.sh launcher (HOOKFAILCLOSED1202): the gate is the first other script.
+    const scripts = shellGates.flatMap((g) => (g.hooks ?? []).map((h) => ((h.command ?? '').match(/[\w-]+\.(?:py|mjs|sh)/g) ?? []).find((x) => x !== 'gate-run.sh')))
     for (const gate of ['bash-egress-parser.mjs', 'child-claude-channel-guard.mjs', 'email-send-gate.mjs', 'self-pace-gate.mjs', 'destructive-gate.py', 'credential-gate.py', 'second-reviewer-gate.py']) {
       expect({ gate, wired: scripts.includes(gate) }).toEqual({ gate, wired: true })
     }

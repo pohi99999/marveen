@@ -35,6 +35,7 @@ Minden lap két szemszögből mutatja be a funkciót:
 | [Meta Graph olvasó](meta-graph-olvasas.md) | Csak olvasó Facebook/Instagram Graph-hívások egy paranccsal: kizárólag GET, a token a store-ból, közös hívásszám-szünet ([EN](en/meta-graph-read.md)) |
 | [Hook-metaadatok és env-kapcsolók](hook-metaadatok.md) | Oldalfájl a settings.json hookjai mellett: a CI megfogja a csendes hook-átírást, átrendezést és a hiányzó szkriptet; naplózó hook env-ből kikapcsolható, kapu soha ([EN](en/hook-metadata.md)) |
 | [Nehéz-feladat kapu](heavy-job-gate.md) | Egyszerre egy nehéz feladat (render, teljes tesztsor, build) érkezési sorrendben, memória-padló és saját cgroup-memóriakeret; opt-in, csak Linuxon |
+| [Egyedi dashboard-téma](egyedi-tema.md) | Opcionális harmadik téma a témaváltóban egyetlen telepítés-helyi fájlból (`store/custom-theme.css`); a fájl nélkül semmi nem változik ([EN](en/custom-theme.md)) |
 | [macOS: Spotlight és a System Data](macos-spotlight.md) | Ha a „System Data” nő: a Spotlight-index a sok napló/jsonl/sqlite írástól; ellenőrzés, javítás a Keresési adatvédelem listával |
 
 *A dokumentáció él; javításokat/bővítéseket szívesen fogadunk.*
@@ -44,11 +45,11 @@ Minden lap két szemszögből mutatja be a funkciót:
 
 _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (doctor.sh, CI) elbukik, ha elavult. Kézzel ne szerkeszd. Csak követett fájlokból számol (az `agents/` és a `.mcp.json` host-lokális, ezért nincs itt)._
 
-- Route-modulok (`src/web/routes/*.ts`): **71**, egyedi `/api/...` útvonal-literál bennük: **219**
-- Claude Code hookok (`.claude/settings.json`): **8** esemény, **62** bejegyzés, **39** szkript a `scripts/hooks/` alatt
+- Route-modulok (`src/web/routes/*.ts`): **72**, egyedi `/api/...` útvonal-literál bennük: **225**
+- Claude Code hookok (`.claude/settings.json`): **8** esemény, **62** bejegyzés, **33** szkript a `scripts/hooks/` alatt
 - Seed ütemezett feladatok (`scheduled-tasks/`): **8** -- dream-engine, heti-mentes-kulso, ledger-live-drain, memoria-heartbeat, memoria-konzisztencia, napi-mentes, reggeli-napindito, usage-collect
 - Git-hook telepítők (`scripts/install-*-hook.sh`): **10** -- channel-image, commit-identity, git-guard, hook-proof, prod-tree-guard, review-gate, secret-gate, slack-progress, telegram-image, telegram-progress
-- Dokumentációs lapok a `docs/` alatt: **77**, ebből a fenti táblázat linkel **26**
+- Dokumentációs lapok a `docs/` alatt: **81**, ebből a fenti táblázat linkel **27**
 
 ### Lapok, amiket a fenti táblázat még nem sorol be
 
@@ -68,6 +69,7 @@ _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (d
 - [credential-gate](credential-gate.md)
 - [custom-providers](custom-providers.md)
 - [db-write-gate](db-write-gate.md)
+- [delivery-progress-guard](delivery-progress-guard.md)
 - [destruktiv-kapu-hamis-pozitiv-meres](destruktiv-kapu-hamis-pozitiv-meres.md)
 - [disk-modal-guards](disk-modal-guards.md)
 - [docker](docker.md)
@@ -75,6 +77,8 @@ _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (d
 - [flotta-migracio](flotta-migracio.md)
 - [google-calendar-drive-service-account](google-calendar-drive-service-account.md)
 - [google-docs](google-docs.md)
+- [graph-mail-delta](graph-mail-delta.md)
+- [graph-office-convert](graph-office-convert.md)
 - [http-probe](http-probe.md)
 - [ideabox](ideabox.md)
 - [install-non-interactive](install-non-interactive.md)

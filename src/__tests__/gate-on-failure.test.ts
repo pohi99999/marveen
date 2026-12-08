@@ -103,11 +103,12 @@ describe('the main agent settings (the committed .claude/settings.json)', () => 
 
   it('every security gate entry blocks on failure, with the deadline four seconds inside its timeout', () => {
     const sec = all.filter((x) => x.ev === 'PreToolUse' && x.h.command.includes('governance-kapu (fail-closed)'))
+    // 23 since v1.55.0: upstream runs shell-rescan-guard fail-closed through gate-run.sh (HOOKFAILCLOSED1202), in the fork's form.
     // 22 since v1.54.1: upstream's fail-closed fleet-freeze wrapper (f1cc000a), the Slack copy gate (10db1e8c) and the
     // woo-webhook-egress-gate (WOOWEBHOOKGATE1130), each with the fork's onFailure: block and four-second deadline.
     // 19 since v1.50.0: upstream's .*email__messages.* matcher on both mail gates (EMAILMESSAGESMUX1108), in the fork's form.
     // 17 since v1.46.1: db-write-gate. 16 since v1.45.0: upstream's two new mail-tool matchers (copy gate + approval gate) on top of the fork's 14
-    expect(sec.length).toBe(22)
+    expect(sec.length).toBe(23)
     for (const x of sec) {
       expect(x.h.onFailure, x.matcher).toBe(GATE_ON_FAILURE)
       expect(x.h.command, x.matcher).toContain(`timeout -k 1 ${gateDeadlineSec(x.h.timeout)} `)
