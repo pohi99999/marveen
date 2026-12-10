@@ -18,6 +18,7 @@ export const UNGATED_ROUTES: ReadonlyArray<{ key: string; cls: RouteClass; why: 
   { key: "agents.ts POST <drainMatch>", cls: "agent", why: "agent lifecycle: drain" },
   { key: "agents.ts POST <redeliverMatch>", cls: "agent", why: "agent lifecycle: the watchdog asks the server to put a restarted sub-agent's delivered, not closed rows back for the router; takes only the name" },
   { key: "agents.ts POST <restartMatch>", cls: "agent", why: "agent lifecycle: the main agent restarts agents" },
+  { key: "agents.ts POST <freshStartMatch>", cls: "agent", why: "agent lifecycle: the main agent asks an IDLE sub-agent for a handoff and a fresh session; weaker than restart with fresh=true, which the same token may already call: refused for the main agent and for anything that has work running, no force option" },
   { key: "approvals.ts POST <consumeMatch>", cls: "agent", why: "an agent consumes its own approved request (single use, bound to the grantee)" },
   { key: "approvals.ts POST <notifyMatch>", cls: "agent", why: "APPROVALNOTIFYRETRY1118: the main agent has the owner's question for a pending request sent once more; it decides nothing, returns no nonce, and is braked per request (30 s, 5 delivered)" },
   { key: "approvals.ts POST <decMatch>", cls: "by-design", why: "fork #50: refuses every caller with 403 and changes nothing; the owner decides only by the Telegram button or command" },
