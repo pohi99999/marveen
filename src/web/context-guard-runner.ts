@@ -23,7 +23,9 @@ import { sendResumeWithDrain } from './resume-queue-drain.js'
 import { deliverWhenReady, RESUME_DELIVERY_OPTIONS } from './resume-delivery.js'
 import { notifyChannel } from '../notify.js'
 import { MAIN_CHANNELS_SESSION } from './main-agent.js'
-import { detectPaneState, hasBackgroundWork, paneShowsContextSaturation, paneShowsContextSaturationHardError } from '../pane-state.js'
+import { gateManualRestart } from './manual-restart-gate.js'
+import { isRestartInFlight } from './restart-lock.js'
+import { detectBackgroundWork, detectPaneState, hasBackgroundWork, paneLooksIdle, paneShowsContextSaturation, paneShowsContextSaturationHardError } from '../pane-state.js'
 import { readContextTokensFromProjectDir, readActiveModelFromProjectDir, readTranscriptMtimeFromProjectDir, readTranscriptTailFromProjectDir, readLastTurnActivityMs } from './active-model.js'
 import { readContextGuardConfig } from './context-guard-store.js'
 import { sampleShadow } from './context-guard-shadow.js'
@@ -74,6 +76,8 @@ import {
   TASK_CLOSE_REASON_PREFIX,
   HANDOFF_RESEND_REASON_PREFIX,
   IDLE_FLUSH_REASON_PREFIX,
+  ON_DEMAND_REASON_PREFIX,
+  onDemandFreshStart,
   INITIAL_GUARD_STATE,
   READY_TIMEOUT_MS,
   RESUME_GIVE_UP_REASON,
@@ -89,7 +93,7 @@ import {
   type GuardInputs,
   type PeriodicHandoffRecord,
 } from '../context-guard.js'
-import { whileNotFrozen } from './fleet-freeze.js'
+import { isFleetFrozen, whileNotFrozen } from './fleet-freeze.js'
 
 // Fleet context guard (kanban #81): acts BEFORE a session drowns in its own
 // context. Sweep every agent (main included) every five minutes; at actPct ask the
@@ -600,6 +604,23 @@ export function taskCloseHandoffPrompt(handoffPath: string): string {
 }
 
 /**
+ * Handoff request for a fresh start that was asked for (requestFreshStart).
+ * Says only what is true of every such session: somebody asked, it is idle,
+ * and how large its context is when that could be measured.
+ */
+export function onDemandHandoffPrompt(tokens: number | null, handoffPath: string): string {
+  return (
+    `[CONTEXT-GUARD] Kért frissítés, nem vészhelyzet és nem hiba: tétlen vagy, ezért a sessionöd friss kontextussal indul újra` +
+    (tokens === null ? '. ' : ` (most ~${Math.round(tokens / 1000)}k token). `) +
+    `EGYETLEN dolgod ebben a körben: írj HANDOFF.md-t a /handoff skill struktúrája szerint ide: ${handoffPath} ` +
+    `(Goal / Current Progress / What Worked / What Didn't Work / Next Steps, konkrét fájl-útvonalakkal és kanban kártya-azonosítókkal; a Next Steps MINDEN tétele mellé írd a kártyája azonosítóját, vagy ha nincs kártyája, azt, hogy "KÁRTYA NÉLKÜL"). ` +
+    `Ha nincs félbehagyott feladatod, írd bele hogy nincs -- az is teljes értékű válasz. ` +
+    `Utána ÁLLJ MEG, és ne indíts háttérfolyamatot: amíg fut, az újraindítás vár, majd elmarad. ` +
+    `A rendszer újraindít és a HANDOFF.md-ből folytatod.`
+  )
+}
+
+/**
  * A handoff refresh request: the agent DID write a handoff, then kept working,
  * so the artifact no longer covers the session. Distinct wording from both
  * other requests -- "write a handoff" would read as a bug ("I already did"),
@@ -1083,7 +1104,9 @@ async function checkAgent(name: string, nowMs: number): Promise<void> {
   // missing from exactly this one: an operator who turned the saturation net
   // off and the daily tier on would have been skipped here, before
   // decideGuard ever saw the agent, with no log line to say so.
-  if (!cfg.enabled && !cfg.saturationRestart && !cfg.idleFlushEnabled && !cfg.dailyHandoffEnabled && !cfg.periodicHandoffEnabled && !cfg.taskCloseHandoffEnabled) {
+  //
+  // A requested sequence (requestFreshStart) runs whatever the tiers say.
+  if (!state.onDemandSequence && !cfg.enabled && !cfg.saturationRestart && !cfg.idleFlushEnabled && !cfg.dailyHandoffEnabled && !cfg.periodicHandoffEnabled && !cfg.taskCloseHandoffEnabled) {
     guardStates.delete(name)
     // Forget the scheduled tiers' records too, the same "disarmed forgets"
     // rule their sweeps apply: this early return means the sweep never runs.
@@ -1261,7 +1284,9 @@ async function checkAgent(name: string, nowMs: number): Promise<void> {
     paneBusy: paneState === 'busy',
     // IDLEFLUSHVETO812: only a pane we actually captured can say "no background
     // work"; not captured = unknown, and unknown must not let a flush through.
-    paneBackgroundWork: pane === null ? true : hasBackgroundWork(pane),
+    // A requested sequence also counts a live gated heavy job: the tiers hold
+    // their restart for one and then stop it, a requested one never does.
+    paneBackgroundWork: pane === null ? true : hasBackgroundWork(pane) || (state.onDemandSequence === true && mayOwnHeavyJob(name, session)),
     sessionReady,
     handoffMtime: needPct ? handoffMtime(name) : null,
     // Already reconciled with the measurement above, so decideGuard itself
@@ -1405,6 +1430,11 @@ async function checkAgent(name: string, nowMs: number): Promise<void> {
   }
 
   guardStates.set(name, decision.nextState)
+  // Whoever asked for the fresh start was told it began; say it when it ends
+  // without one (no handoff, work started meanwhile, agent stopped).
+  if (state.onDemandSequence && state.phase === 'await-handoff' && decision.action === 'none' && decision.nextState.phase !== 'await-handoff') {
+    reportFreshStartAbandoned(name, decision.reason)
+  }
   // Leaving await-ready WITHOUT delivering (ready timeout, guard disabled
   // mid-wait) ends the obligation too; delivery clears it in inject-resume.
   if (state.phase === 'await-ready' && decision.nextState.phase !== 'await-ready' && decision.action !== 'inject-resume') {
@@ -1474,6 +1504,10 @@ async function checkAgent(name: string, nowMs: number): Promise<void> {
                   ? periodicHandoffPrompt(cfg.periodicHandoffMinutes, handoffPathFor(name))
                   : promptReason.startsWith(TASK_CLOSE_REASON_PREFIX)
                     ? taskCloseHandoffPrompt(handoffPathFor(name))
+                    // Only a re-send after a usage limit gets here: the first
+                    // request is sent by requestFreshStart itself.
+                    : promptReason.startsWith(ON_DEMAND_REASON_PREFIX)
+                      ? onDemandHandoffPrompt(measureContextTokens(name), handoffPathFor(name))
                     : handoffPrompt(pctRound ?? 0, handoffPathFor(name)),
         )
         break
@@ -1585,6 +1619,9 @@ async function checkAgent(name: string, nowMs: number): Promise<void> {
             // cooldown. Roll the state back so the next sweep re-measures and
             // retries, and never claim the restart on the message queue.
             guardStates.set(name, INITIAL_GUARD_STATE)
+            // No tier will retry a requested restart, so the streak alert
+            // below may never come: say it now.
+            if (state.onDemandSequence) reportFreshStartAbandoned(name, `the restart failed: ${err instanceof Error ? err.message : String(err)}`)
             const { count, alert: shouldAlert } = recordRescueFailure(name, nowMs)
             logger.error({ err, name, reason: decision.reason, consecutiveFailures: count }, 'context-guard: rescue restart FAILED -- state rolled back for retry')
             // Honest and silent is still silent. A saturated pane cannot be
@@ -1714,6 +1751,127 @@ async function checkAgent(name: string, nowMs: number): Promise<void> {
   } catch (err) {
     logger.warn({ err, name, action: decision.action }, 'context-guard: action failed')
   }
+}
+
+/** True when the agent owns a live gated heavy job, or when that cannot be measured. */
+function mayOwnHeavyJob(name: string, session: string): boolean {
+  const probe = probeAgentJobs(name, session)
+  return probe === null || probe.jobs.length > 0
+}
+
+/**
+ * A requested fresh start ended without one. `why` carries what is known about
+ * the session: given up leaves it as it was, a failed restart or an agent
+ * stopped from outside may not, so this text promises nothing.
+ */
+function reportFreshStartAbandoned(name: string, why: string): void {
+  logger.warn({ name, why }, 'context-guard: requested fresh start did not happen')
+  try {
+    createAgentMessage(
+      name,
+      MAIN_AGENT_ID,
+      `[CONTEXT-GUARD] A(z) "${name}" agensnel kert friss inditas ELMARADT: ${why}. ` +
+      'Magatol nem probalom ujra. Ha meg kell, kerd ujra, amikor az agens fut es tetlen.',
+      'context-guard requested fresh start abandoned',
+    )
+  } catch (err) {
+    logger.error({ err, name }, 'context-guard: FAILED TO RAISE the abandoned fresh start notice')
+  }
+}
+
+export type FreshStartRefusal =
+  | 'main-agent'
+  | 'unsupported-engine'
+  | 'remote-agent'
+  | 'fleet-frozen'
+  | 'not-running'
+  | 'restart-in-flight'
+  | 'guard-active'
+  | 'busy'
+  | 'no-pane'
+  | 'background-work'
+  | 'turn-active'
+  | 'usage-limited'
+  | 'not-delivered'
+
+export type FreshStartResult =
+  | { ok: true; contextTokens: number | null; deadlineMs: number }
+  | { ok: false; reason: FreshStartRefusal }
+
+/**
+ * What stops a requested fresh start right now, or null. Synchronous on
+ * purpose: requestFreshStart runs it and claims the guard state with no await
+ * in between, so neither a sweep nor a second request can slip in.
+ */
+function freshStartBlocker(name: string, session: string, nowMs: number): FreshStartRefusal | null {
+  if (isFleetFrozen()) return 'fleet-frozen'
+  if (agentRunState(name) !== 'running') return 'not-running'
+  if (isRestartInFlight(name)) return 'restart-in-flight'
+  const st = guardStates.get(name)
+  if (st && st.phase !== 'idle' && !(st.phase === 'cooldown' && nowMs >= st.cooldownUntilMs)) return 'guard-active'
+  const pane = capturePane(session)
+  if (pane === null) return 'no-pane'
+  if (!paneLooksIdle(pane)) return 'busy'
+  // null = no footer we know, so nothing says that no shell is running.
+  if (detectBackgroundWork(pane) === null || hasBackgroundWork(pane) || mayOwnHeavyJob(name, session)) return 'background-work'
+  // The gap between two tool calls reads idle too (RESTART_TURN_QUIET_MS).
+  const turnAt = readLastTurnActivityMs(workingDirFor(name), configDirFor(name))
+  if (turnAt !== null && nowMs - turnAt < RESTART_TURN_QUIET_MS) return 'turn-active'
+  const tail = readTranscriptTailFromProjectDir(workingDirFor(name), configDirFor(name))
+  if (usageLimitVerdict(usageLimitEvidenceFromTranscript(tail ?? ''), nowMs, null).limited) return 'usage-limited'
+  return null
+}
+
+/**
+ * Fresh start on request (card d81df554): an idle sub-agent writes its handoff,
+ * then comes back as a new session that continues from it. A plain restart
+ * resumes with --continue and carries the whole context along (measured: 236k
+ * tokens before, 253k after), and {"fresh": true} drops it without a handoff
+ * and without looking at what is running.
+ *
+ * Only the entry is new. The sequence is the guard's own: await-handoff,
+ * restart, resume prompt, delivery hold -- the sweep drives it from here. The
+ * old session's transcript stays on disk; a fresh start only omits --continue.
+ *
+ * Refused, with no force: the main agent (its session owns the owner's
+ * channel), a running turn, background work, and whatever cannot be read.
+ */
+export async function requestFreshStart(name: string): Promise<FreshStartResult> {
+  if (name === MAIN_AGENT_ID) return { ok: false, reason: 'main-agent' }
+  if (!contextGuardSupportsEngine(readAgentEngineConfigSafe(name).engine)) return { ok: false, reason: 'unsupported-engine' }
+  if (readAgentRemoteHost(name)) return { ok: false, reason: 'remote-agent' }
+  const session = sessionFor(name)
+
+  const early = freshStartBlocker(name, session, Date.now())
+  if (early) return { ok: false, reason: early }
+  // One idle frame is not an idle agent: the manual restart's sampling.
+  const gate = await gateManualRestart(session)
+  if (!gate.allow) return { ok: false, reason: gate.reason === 'busy' ? 'busy' : 'no-pane' }
+  if (gate.reason === 'no-session') return { ok: false, reason: 'not-running' }
+
+  const nowMs = Date.now()
+  const late = freshStartBlocker(name, session, nowMs)
+  if (late) return { ok: false, reason: late }
+  const contextTokens = measureContextTokens(name)
+  const { reason, nextState } = onDemandFreshStart(nowMs, handoffMtime(name), contextTokens, readContextGuardConfig(name))
+  // Before the send, as the sweep does: the delivery hold reads this state.
+  guardStates.set(name, nextState)
+  // A failed send leaves no sequence behind, unless a sweep moved it on.
+  const release = (): void => { if (guardStates.get(name) === nextState) guardStates.set(name, INITIAL_GUARD_STATE) }
+  let outcome: Awaited<ReturnType<typeof sendSystemDirective>>
+  try {
+    outcome = await sendSystemDirective(name, session, onDemandHandoffPrompt(contextTokens, handoffPathFor(name)))
+  } catch (err) {
+    release()
+    throw err
+  }
+  if (outcome !== 'sent') {
+    release()
+    logger.warn({ name, outcome }, 'context-guard: requested fresh start not begun -- the handoff request was not injected')
+    return { ok: false, reason: 'not-delivered' }
+  }
+  logger.info({ name, reason, contextTokens, deadlineMs: nextState.deadlineMs }, 'context-guard: requested fresh start begun')
+  return { ok: true, contextTokens, deadlineMs: nextState.deadlineMs }
 }
 
 /** Live status for the dashboard/API. */

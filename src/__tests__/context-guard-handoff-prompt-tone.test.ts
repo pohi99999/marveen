@@ -24,6 +24,7 @@ import {
   dailyHandoffPrompt,
   periodicHandoffPrompt,
   taskCloseHandoffPrompt,
+  onDemandHandoffPrompt,
 } from '../web/context-guard-runner.js'
 
 const PATH = '/tmp/agents/x/HANDOFF.md'
@@ -201,5 +202,20 @@ describe('every first-write handoff request asks for a card id or the no-card ma
     expect(huNextSteps.length).toBeGreaterThan(0)
     expect(huNextSteps).toContain(`\`${MARKER}\``)
     expect(hu).toContain('A kanban viszont nem is a teljes teendőlista')
+  })
+})
+
+describe('on request: routine wording, and a size only when one was measured', () => {
+  it('shares the envelope, the path and the stop, without the alarm', () => {
+    const p = onDemandHandoffPrompt(236_400, PATH)
+    expect(p.startsWith('[CONTEXT-GUARD]')).toBe(true)
+    expect(p).toContain(PATH)
+    expect(p).toContain('ÁLLJ MEG')
+    expect(p).toContain('~236k token')
+    for (const word of ALARM) expect(p).not.toContain(word)
+  })
+
+  it('an unmeasured context is not given a number', () => {
+    expect(onDemandHandoffPrompt(null, PATH)).not.toContain('token')
   })
 })
