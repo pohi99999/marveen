@@ -143,6 +143,9 @@ USAGE = """usage: bash scripts/marveen-api.sh <verb> [args]
   agents-list
   agent-restart <agent> [--fresh]
                 (sub-agents only: the main agent is refused; no force)
+  agent-fresh-start <agent>
+                (an IDLE sub-agent writes its handoff, then continues from it in a new session, without the old context;
+                 the old transcript stays. 409 with the reason while it works or runs a background shell; no force)
   federation-directory
   daily-log-read <agent> [--date YYYY-MM-DD]
                 (without --date: today on this machine's clock; the server's own default is the UTC day)
@@ -669,6 +672,12 @@ def build_request(verb, args):
                        '(restart the main agent from the dashboard)')
         # A JSON body always goes, {} when there is no option: the route refuses a body that did not arrive in full.
         return 'POST', f'/api/agents/{agent}/restart', {'fresh': True} if fresh else {}, headers, {}
+    if verb == 'agent-fresh-start':
+        (agent,) = positional(args, 1, verb)
+        check(agent, NAME_RE, 'agent name')
+        if agent in main_agent_ids():
+            fail_usage(f'agent-fresh-start: {agent!r} is the main agent; this verb is for sub-agents only')
+        return 'POST', f'/api/agents/{agent}/fresh-start', {}, headers, {}
     if verb == 'password-reset-request':
         # DASHUSERGATE1123: the answer says only whether the code went out; the code itself goes to the owner alone.
         if len(args) > 1:

@@ -113,6 +113,16 @@ ok(rc == 2 and not seen and 'main agent' in err and rc2 == 2 and not seen2 and '
    'R4b agent-restart refuses the main agent (default marveen, or MAIN_AGENT_ID) and sends nothing; a sub-agent still goes',
    'rc=%d/%d/%d n=%d/%d/%d err=%s' % (rc, rc2, rc3, len(seen), len(seen2), len(seen3), (err + err2)[:200]))
 
+# --- R4c: agent-fresh-start ------------------------------------------------------------------------------------
+rc, out, err, seen = run('agent-fresh-start', 'dani', status=202)
+g, d = one(seen, 'POST', '/api/agents/dani/fresh-start', {})
+rc2, _, err2, _ = run('agent-fresh-start', 'dani', status=409, body='{"error":"fresh-start-refused","reason":"busy"}')
+bad = [a for a in (('agent-fresh-start',), ('agent-fresh-start', 'dani', '--force'), ('agent-fresh-start', '../x'),
+                   ('agent-fresh-start', 'marveen')) for r in [run(*a)] if r[0] != 2 or r[3]]
+ok(rc == 0 and g and rc2 == 1 and 'busy' in err2 and not bad,
+   'R4c agent-fresh-start: one POST, a 409 is a failure with its reason; --force and the main agent send nothing',
+   'rc=%d/%d %s %s bad=%s' % (rc, rc2, d, err2[:120], bad))
+
 # --- R5: federation-directory -------------------------------------------------------------------------------
 rc, out, err, seen = run('federation-directory', body='{"system":"x","local":{"agents":[]}}')
 g, d = one(seen, 'GET', '/api/federation/directory', None)

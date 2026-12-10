@@ -408,7 +408,7 @@ describe('runner wiring', () => {
   it('the runner does not treat a daily-only agent as fully disarmed', () => {
     const code = src('src/web/context-guard-runner.ts')
     expect(code).toContain(
-      'if (!cfg.enabled && !cfg.saturationRestart && !cfg.idleFlushEnabled && !cfg.dailyHandoffEnabled && !cfg.periodicHandoffEnabled && !cfg.taskCloseHandoffEnabled) {',
+      'if (!state.onDemandSequence && !cfg.enabled && !cfg.saturationRestart && !cfg.idleFlushEnabled && !cfg.dailyHandoffEnabled && !cfg.periodicHandoffEnabled && !cfg.taskCloseHandoffEnabled) {',
     )
   })
 })
