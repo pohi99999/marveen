@@ -172,7 +172,7 @@ import { checkAgentPutFields, checkConfigPutFields, AGENT_PUT_WRITABLE_FIELDS, a
 import { detectReauthNeeded } from '../reauth-detect.js'
 import { readAutoRestartConfig, writeAutoRestartConfig } from '../auto-restart-store.js'
 import { readContextGuardConfig, mergeContextGuardConfig, previewContextGuardMerge, seedContextGuardForNewAgent } from '../context-guard-store.js'
-import { getContextGuardStatus } from '../context-guard-runner.js'
+import { getContextGuardStatus, requestFreshStart } from '../context-guard-runner.js'
 import type { AutoRestartConfig } from '../../auto-restart.js'
 import type { ContextGuardConfig } from '../../context-guard.js'
 // Derived from the DEFAULT config objects, not hand-listed: a field added to
@@ -2617,6 +2617,20 @@ export async function tryHandleAgents(ctx: RouteContext, webDir: string): Promis
     const result = await restartAgentProcess(name, restartOptsFromBody(restartBody))
     if (result.ok) { json(res, { ok: true }); return true }
     json(res, { error: result.error }, 400)
+    return true
+  }
+
+  // POST /api/agents/:name/fresh-start -- an idle sub-agent writes its handoff and comes back as a new session that
+  // continues from it (requestFreshStart). 202: only the handoff request is out, the restart follows within the guard's
+  // sweeps. Not owner-gated: the token can already do /restart {"fresh":true}, which is the harsher of the two. There is
+  // no force on purpose.
+  const freshStartMatch = path.match(/^\/api\/agents\/([^/]+)\/fresh-start$/)
+  if (freshStartMatch && method === 'POST') {
+    const name = decodeURIComponent(freshStartMatch[1])
+    if (!isMainChannelsAgent(name) && !existsSync(agentDir(name))) { json(res, { error: 'Agent not found' }, 404); return true }
+    const r = isMainChannelsAgent(name) ? { ok: false as const, reason: 'main-agent' as const } : await requestFreshStart(name)
+    if (!r.ok) { json(res, { error: 'fresh-start-refused', reason: r.reason }, 409); return true }
+    json(res, { ok: true, phase: 'await-handoff', contextTokens: r.contextTokens, deadlineMs: r.deadlineMs }, 202)
     return true
   }
 

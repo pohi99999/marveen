@@ -447,6 +447,15 @@ export interface GuardState {
    *  here. */
   idleFlushSequence?: boolean
 
+  /** This sequence was asked for (requestFreshStart in the runner), not decided
+   *  by a tier. It changes three things, all in decideGuard: the sequence runs
+   *  even when every tier is off, background work started meanwhile holds the
+   *  restart, and nothing is ever forced -- without a handoff on an idle pane
+   *  by the deadline the sequence ends and the session is left as it was.
+   *  Carried into await-ready, so the owed resume survives the all-tiers-off
+   *  short-circuit too. */
+  onDemandSequence?: boolean
+
   /** await-handoff only: the busy-pane deferral already reported, once, that
    *  the pane stayed busy a whole handoffTimeoutMinutes past the deadline.
    *  Optional, and absent from every state literal that starts a sequence, so
@@ -853,6 +862,9 @@ export const PERIODIC_HANDOFF_REASON_PREFIX = 'periodic-handoff'
  * session that simply ran out of open work.
  */
 export const TASK_CLOSE_REASON_PREFIX = 'task-close'
+
+/** Reason prefix of a fresh start that was asked for instead of decided by a tier. */
+export const ON_DEMAND_REASON_PREFIX = 'on-demand fresh start'
 
 /**
  * Reason prefix of the one-time busy-pane warning: the pane is still mid-turn a
@@ -1429,7 +1441,13 @@ export function decideGuard(
     return none(reason)
   }
 
-  if (!cfg.enabled && !cfg.saturationRestart && !cfg.idleFlushEnabled && !cfg.dailyHandoffEnabled && !cfg.periodicHandoffEnabled && !cfg.taskCloseHandoffEnabled) {
+  // A restart inside a requested sequence keeps the mark: await-ready needs it.
+  const restart = (reason: string, staleMinutes: HandoffStaleness): GuardDecision => {
+    const d = restartDecision(nowMs, reason, staleMinutes)
+    return state.onDemandSequence ? { ...d, nextState: { ...d.nextState, onDemandSequence: true } } : d
+  }
+
+  if (!state.onDemandSequence && !cfg.enabled && !cfg.saturationRestart && !cfg.idleFlushEnabled && !cfg.dailyHandoffEnabled && !cfg.periodicHandoffEnabled && !cfg.taskCloseHandoffEnabled) {
     return none('disabled', INITIAL_GUARD_STATE)
   }
 
@@ -1521,7 +1539,7 @@ export function decideGuard(
     }
 
     case 'await-handoff': {
-      if (!cfg.enabled && !cfg.idleFlushEnabled && !cfg.dailyHandoffEnabled && !cfg.periodicHandoffEnabled && !cfg.taskCloseHandoffEnabled) {
+      if (!state.onDemandSequence && !cfg.enabled && !cfg.idleFlushEnabled && !cfg.dailyHandoffEnabled && !cfg.periodicHandoffEnabled && !cfg.taskCloseHandoffEnabled) {
         // Operator disabled the proactive guard mid-sequence; stand down.
         // Every tier that can ENTER this phase has to appear here: omitting
         // one would stand the sequence down on the sweep after it started,
@@ -1537,7 +1555,7 @@ export function decideGuard(
         // The pane tipped over while we waited for the handoff: the agent can
         // no longer act on the request, so restart now (no debounce -- the
         // act-threshold pct already corroborates a near-full context).
-        return restartDecision(nowMs, 'pane saturated during await-handoff', handoffStaleMinutes(inputs))
+        return restart('pane saturated during await-handoff', handoffStaleMinutes(inputs))
       }
       if (inputs.usageLimited) {
         // The agent cannot write (or finish writing) the handoff without
@@ -1577,6 +1595,24 @@ export function decideGuard(
         }
         return decideGuard(unparked, inputs, cfg)
       }
+      if (state.onDemandSequence) {
+        // Nobody is in danger here, so a requested sequence only ever restarts
+        // a session that wrote its handoff and has nothing running. The hard
+        // threshold and the timeout below force a restart; this one gives up
+        // instead, and an armed tier takes over on the next sweep.
+        const blocker = !handoffWritten
+          ? 'no handoff written'
+          : !inputs.paneIdle
+            ? 'pane not idle'
+            : inputs.paneBackgroundWork
+              ? 'background work running'
+              : null
+        if (blocker !== null) {
+          return nowMs >= state.deadlineMs
+            ? none(`${ON_DEMAND_REASON_PREFIX} given up: ${blocker} by the deadline -- session left as it is`, INITIAL_GUARD_STATE)
+            : none(`${ON_DEMAND_REASON_PREFIX}: waiting (${blocker})`)
+        }
+      }
       if (handoffWritten && inputs.paneIdle) {
         // mtime-advanced is necessary but NOT sufficient: the agent may have
         // written the handoff and then kept working while we waited for an
@@ -1612,8 +1648,7 @@ export function decideGuard(
         // the budget is spent out loud matters -- the previous behaviour looked
         // identical in the log to "the agent never answered", which is the
         // opposite diagnosis.
-        return restartDecision(
-          nowMs,
+        return restart(
           typeof staleMin === 'number'
             ? `handoff written but STALE (~${staleMin}m of work after it)` +
               (refreshBudgetLeft ? '' : ` -- ${state.staleRefreshCount} refresh(es) already requested, accepting as-is`)
@@ -1806,7 +1841,7 @@ function decideIdleFlush(
  */
 function handoffRequest(
   nowMs: number,
-  inputs: GuardInputs,
+  inputs: Pick<GuardInputs, 'handoffMtime'>,
   cfg: ContextGuardConfig,
   reason: string,
 ): GuardDecision {
@@ -1826,6 +1861,22 @@ function handoffRequest(
       idleFlushSequence: reason.startsWith(IDLE_FLUSH_REASON_PREFIX),
     },
   }
+}
+
+/**
+ * The first step of a fresh start that was asked for: the same handoff request
+ * and the same await-handoff state every tier uses, marked as on demand. The
+ * caller (requestFreshStart) has already established that the agent is idle.
+ */
+export function onDemandFreshStart(
+  nowMs: number,
+  handoffMtime: number | null,
+  contextTokens: number | null,
+  cfg: ContextGuardConfig,
+): GuardDecision {
+  const size = contextTokens === null ? 'context size unknown' : `${Math.round(contextTokens / 1000)}k tokens`
+  const d = handoffRequest(nowMs, { handoffMtime }, cfg, `${ON_DEMAND_REASON_PREFIX} (${size})`)
+  return { ...d, nextState: { ...d.nextState, onDemandSequence: true } }
 }
 
 /** OWNERGATE3-1104 (review, Samu 69602): which fields of a context-guard change make the guard WEAKER, comparing the
