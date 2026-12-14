@@ -1318,7 +1318,10 @@ export function detectsFirstRunGate(pane: string): FirstRunGateKind | null {
 // confirm hint must sit in the live footer region, not anywhere in the pane.
 const MODEL_CONSENT_TITLE_RX = /(?:now uses|runs on|requires) usage credits/
 const MODEL_CONSENT_CONTINUE_RX = /1\.\s*Continue with /
-const MODEL_CONSENT_CONFIRM_RX = /Enter to confirm/
+// Claude Code 2.1.341 lower-cased the key hints in its dialogs ("enter to confirm"; release
+// note: "update any scripts that look for the old text"), and the older releases show them
+// capitalised, so the hint is matched case-insensitively (card 85aefd1c).
+const MODEL_CONSENT_CONFIRM_RX = /Enter to confirm/i
 
 // Tool-permission prompt. Claude Code asks for one even under
 // --dangerously-skip-permissions when the target is its OWN configuration
@@ -1342,7 +1345,8 @@ const MODEL_CONSENT_CONFIRM_RX = /Enter to confirm/
 // (footer marker OR question+Yes shape): a false positive only means a genuine
 // stuck menu is alerted instead of Escaped -- the operator still learns of it
 // -- while a false negative silently answers NO on the operator's behalf.
-const PERMISSION_AMEND_RX = /\bTab to amend\b/
+// Case-insensitive for the same reason as MODEL_CONSENT_CONFIRM_RX ("tab to amend" since 2.1.341).
+const PERMISSION_AMEND_RX = /\bTab to amend\b/i
 const PERMISSION_QUESTION_RX = /Do you want to [^\n?]{0,80}\?/
 const PERMISSION_YES_RX = /(?:^|\n)\s*[\u276f>]?\s*1\.\s*Yes\b/
 
