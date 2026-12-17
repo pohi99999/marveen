@@ -408,6 +408,14 @@
         "gate": true,
         "purpose": "PreToolUse hook: a WooCommerce webhook is a standing data export, so its delivery URL goes through a host allowlist.",
         "fingerprint": "83b8e970b5ecb716cc270ac70f3bbf892ae5447f6c3cdd6d80ff93b9b9e529e9"
+      },
+      {
+        "index": 27,
+        "id": "pre-tool-use/buffer-post-gate",
+        "hook": "buffer-post-gate",
+        "gate": true,
+        "purpose": "PreToolUse hook: a Buffer post goes out only as a post timed for later, or as a draft (BUFFERGATE1217).",
+        "fingerprint": "8773e86992e51fac7c5d5e741b7af18b84bcedda895aa601e0a0e588149d978d"
       }
     ],
     "Stop": [

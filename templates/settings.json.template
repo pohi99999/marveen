@@ -266,6 +266,17 @@
         ]
       },
       {
+        "matcher": "^mcp__(.*[Bb][Uu][Ff][Ff][Ee][Rr].*|.*__(([Cc]reate|[Ee]dit|[Dd]elete)[-_]?[Pp]ost|([Cc]reate|[Uu]pdate|[Dd]elete)[-_]?[Pp]ost[-_]?[Tt]emplate))$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 || { echo \"governance-kapu: node interpreter hianyzik, a kapu BLOKKOL\" >&2; exit 2; }; if command -v timeout >/dev/null 2>&1; then timeout -k 1 8 /bin/sh \"{{PROJECT_ROOT}}/scripts/hooks/gate-run.sh\" gate=buffer-post-gate.mjs mark 7 node \"{{PROJECT_ROOT}}/scripts/hooks/buffer-post-gate.mjs\"; else /bin/sh \"{{PROJECT_ROOT}}/scripts/hooks/gate-run.sh\" gate=buffer-post-gate.mjs mark 7 node \"{{PROJECT_ROOT}}/scripts/hooks/buffer-post-gate.mjs\"; fi; rc=$?; [ \"$rc\" = 0 ] || [ \"$rc\" = 2 ] || { echo \"governance-kapu (fail-closed): buffer-post-gate.mjs: a kapu nem 0-val vagy 2-vel lepett ki (rc=$rc: betoltesi hiba, hianyzo fajl, jel vagy idotullepes). A hivas ezert TILTVA. Javitas: a kapu fajlja vagy egy fuggosege hibas, a hibauzenet fent.\" >&2; exit 2; }; exit \"$rc\"",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
         "matcher": "REPL",
         "hooks": [
           {
