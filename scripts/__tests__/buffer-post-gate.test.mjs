@@ -158,6 +158,8 @@ describe('registration', () => {
       assert.equal(found[0].matcher, BUFFER_GATE_MATCHER, f)
       assert.match(found[0].hooks[0].command, /gate=buffer-post-gate\.mjs mark/, f)
       assert.match(found[0].hooks[0].command, /governance-kapu \(fail-closed\)/, f)
+      // The shell not starting, and the hook timeout firing first, are outside what the command itself can catch.
+      assert.deepEqual(found[0].hooks.map((h) => h.onFailure), ['block'], f)
     }
   })
 
