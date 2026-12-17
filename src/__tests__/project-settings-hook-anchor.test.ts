@@ -117,6 +117,8 @@ const EXPECTED: Record<string, string[]> = {
     // WOOWEBHOOKGATE1130: a WooCommerce webhook's delivery_url must be on the host
     // allowlist (store/woo-webhook-allowed-hosts.json); fail-closed tail.
     'woo-webhook-egress-gate.mjs @ ^mcp__.*__(create|update)_webhook$',
+    // BUFFERGATE1217: a Buffer post only timed for later or as a draft; fail-closed tail.
+    'buffer-post-gate.mjs @ ^mcp__(.*[Bb][Uu][Ff][Ff][Ee][Rr].*|.*__(([Cc]reate|[Ee]dit|[Dd]elete)[-_]?[Pp]ost|([Cc]reate|[Uu]pdate|[Dd]elete)[-_]?[Pp]ost[-_]?[Tt]emplate))$',
   ],
   Stop: ['marveen-commands.py', 'telegram-reply-guard.py', 'telegram_progress_clear.py', 'slack_progress_clear.py', 'login-lost-alert.py'],
   StopFailure: ['ledger-turn-failure.py', 'login-lost-alert.py'],
