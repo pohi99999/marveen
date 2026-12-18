@@ -605,6 +605,8 @@ export function withFleetFreezeGate(settings: WorkerSettings): WorkerSettings {
 // withWorkerGates), not the main agent's approval gate.
 export const WORKER_MAIL_GATE_MATCHER = EMAIL_GATE_MATCHER
 
+const coversBash = (matcher: unknown): boolean => typeof matcher === 'string' && matcher.split('|').includes('Bash')
+
 function injectWorkerMailGate(existing: Record<string, unknown>, script: string): void {
   const hooks = (existing.hooks && typeof existing.hooks === 'object'
     ? existing.hooks
@@ -614,8 +616,10 @@ function injectWorkerMailGate(existing: Record<string, unknown>, script: string)
   if (isUnsafeHookCommand(command)) return
   const prev = Array.isArray(hooks.PreToolUse) ? (hooks.PreToolUse as unknown[]) : []
   hooks.PreToolUse = [
-    // same dedupe discipline as injectTelegramCopyGate: only this script under this matcher is replaced
-    ...prev.filter((e) => !(JSON.stringify(e).includes(script) && (e as { matcher?: unknown })?.matcher === WORKER_MAIL_GATE_MATCHER)),
+    // This script's own entry is replaced under ANY version of the mail matcher: the matcher grows (email__messages,
+    // Monitor), and an exact comparison kept the older entry beside the new one, so the gate ran twice on every Bash
+    // call. Every version starts with Bash; an entry for other tools only (a channel reply tool) stays.
+    ...prev.filter((e) => !(JSON.stringify(e).includes(script) && coversBash((e as { matcher?: unknown })?.matcher))),
     { matcher: WORKER_MAIL_GATE_MATCHER, hooks: [gateHookHandler(command)] },
   ]
 }

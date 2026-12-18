@@ -48,6 +48,15 @@ describe('withWorkerGates: what the worker\'s settings carry', () => {
     const other = { matcher: 'mcp__plugin_discord_discord__reply', hooks: [{ type: 'command', command: 'python3 /x/scripts/hooks/outgoing-copy-gate.py' }] }
     expect(pre(withWorkerGates({ hooks: { PreToolUse: [other] } }))).toContainEqual(other)
   })
+  it('an entry an older version wrote, under a shorter mail matcher, is replaced: the copy gate never runs twice', () => {
+    const older = WORKER_MAIL_GATE_MATCHER.replace('|.*email__messages.*', '')
+    expect(older).not.toBe(WORKER_MAIL_GATE_MATCHER)
+    for (const matcher of [older, 'Bash', older.replace('Bash|Monitor', 'Bash')]) {
+      const old = { matcher, hooks: [{ type: 'command', command: 'python3 /x/scripts/hooks/outgoing-copy-gate.py' }] }
+      const s = withWorkerGates({ hooks: { PreToolUse: [old] } })
+      expect(withScript(s, 'outgoing-copy-gate.py').map((e) => e.matcher), matcher).toEqual([WORKER_MAIL_GATE_MATCHER])
+    }
+  })
   it('idempotent on every boot, and every other entry and hook event is kept', () => {
     const foreign = { matcher: 'Read', hooks: [{ type: 'command', command: 'echo x' }] }
     const once = withWorkerGates({ hooks: { PreToolUse: [foreign], Stop: [{ hooks: [] }] }, model: 'y' })
