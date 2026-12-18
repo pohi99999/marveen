@@ -65,11 +65,17 @@ describe('both readers on a real agent-config.json', () => {
     expect(readAgentEngine(name)).toBe('antigravity')
   })
 
-  it('codex and claude are unchanged; an unknown engine still demotes to claude in the safe reader (upstream behaviour)', () => {
+  it('neither waits for an owner confirmation: the boundary store (v1.56.0) must not stop their start', () => {
+    for (const engine of ['copilot', 'antigravity']) {
+      expect(readAgentEngineConfig(agentWith(`start-${engine}`, { engine })).pending, engine).toBeUndefined()
+    }
+  })
+
+  it('codex and claude are unchanged; an unknown engine waits for the owner and reads as claude (upstream, CODEXCONFHATAR1212)', () => {
     expect(readAgentEngine(agentWith('plain-x', { engine: 'claude' }))).toBe('claude')
     expect(readAgentEngine(agentWith('none-x', {}))).toBe('claude')
     const bad = agentWith('bad-x', { engine: 'gemini' })
-    expect(() => readAgentEngineConfig(bad)).toThrow()
+    expect(readAgentEngineConfig(bad).pending).toEqual(['engine'])
     expect(readAgentEngineConfigSafe(bad).engine).toBe('claude')
     expect(readAgentEngine(bad)).toBe('claude')
   })

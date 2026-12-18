@@ -101,25 +101,26 @@ const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
 // FORK (SKILLSGIT914): re-measured on the fork merge of v1.51.0. The fork's prompt differs from upstream's only in the
 // skill section (one git-managed tree, <repo>/.claude/skills, commit + push; no skill-propose recipe); every other
 // byte is upstream's. Diffed variant by variant before these values were written.
+// Re-measured on the v1.56.0 merge, same check: 26-27 differing lines, the fork skill section only.
 // Re-measured on the v1.55.0 merge (SCAFFOLDTZ1206 time section, hostTz): all 16 variants diffed against clean
 // v1.55.0, the only difference is the fork skill section (26-27 lines).
 const EXPECTED: Record<string, string> = {
-  'en:own-curl:drive=none': '4957970cbcb4d367e7ecb19f04145bea19fc6396b38b95e5e42c4aa83d18de3c',
-  'en:own-curl:drive=set': 'c3bcd120fab84cc3395c52dcd025ce4e8d7949752998ea59b63580692ec2b8af',
-  'en:own-helper:drive=none': 'ab433b885682e6387dcb3918d1aac8487415e46978da84389b0aae7defd9a3ed',
-  'en:own-helper:drive=set': 'eaef6067e8225266f63eb96ab1b9e20fd135f8b8aa01e784129cbd7123632980',
-  'en:shared-curl:drive=none': '9f6b0ea35dc2d1ed7e66f739c19d50be87b51d400a35cfc1ef9346992f22b604',
-  'en:shared-curl:drive=set': '8c21205638fa074f2e79e06bc459da627e5ae4522e460e587d8fd8f4448d103f',
-  'en:shared-helper:drive=none': 'c4dafd58b50aa24cdd5ba3260e968373e9f5d825de7f80bf0f05176d1fdb63f7',
-  'en:shared-helper:drive=set': '64ad0bf64308beee7025888c4b6b70c2565f186fa611b62878972659dcf1d928',
-  'hu:own-curl:drive=none': 'c8e3918eef713c2763d833d1158d22cfee0a32a7e2bf51d5bf81056abb3decbb',
-  'hu:own-curl:drive=set': '65d66ccc48a2bde90cbc099cac0d2f9c3c5afac7d701182c767e4c49645c12dc',
-  'hu:own-helper:drive=none': 'cb48278a87b7d523a00b44dabbddcc15ca17f8f5c126922dd7880320d27f93c9',
-  'hu:own-helper:drive=set': '44e731c732b8f3d2c13d7758ab4b9df58a530cf77142b690ff916f8d3bbe2d66',
-  'hu:shared-curl:drive=none': '4ff37e99bfc4889f74cfc1786d8b6396faec41f5f9b131015966746998744ec7',
-  'hu:shared-curl:drive=set': '4a1bea10d2452c1d5ec55bb54b8a9776a9b236bec1f4cffeda8c5879786faff1',
-  'hu:shared-helper:drive=none': 'b43c2563f6ba23c13bd7d88e9a8a430c37140858bf8fd0faae0c0288e6248831',
-  'hu:shared-helper:drive=set': '3313cea3837b2aaa457cdf332543cc55093319357c0ba0893967fe623b3e51bd',
+  'en:own-curl:drive=none': 'bd490dcf5ef3536076fa715ddcc001cabff23b7cbd6e357916c0518679bfe576',
+  'en:own-curl:drive=set': '539400c9969adb768222d373aa3326cce5f2e8998576cf63c055ed20d8b346d2',
+  'en:own-helper:drive=none': 'a12006b110384b7068011268ebe9fe9bef775a349cc70b93e095c64d46f479d3',
+  'en:own-helper:drive=set': 'd9a16a600dc50521135f28160918cdd8bf952ddb24044a943eda5e605898e0ca',
+  'en:shared-curl:drive=none': 'fc653ed05438b729bb5e5707aa57af4d888740a9770dc04a32acca88f467631e',
+  'en:shared-curl:drive=set': '24c495bc2f6f8647059aae72a3fe323fe38957c3de4cdd688965cdea69be536f',
+  'en:shared-helper:drive=none': '54b499661666da34e5a8a3be64604faa624982f762af65acbfd478cd13f179a7',
+  'en:shared-helper:drive=set': '369dbd9affaa67b5d8963de7584830b29ce44725af5e3c62430d02ec965c330c',
+  'hu:own-curl:drive=none': 'cafd46b43df43984577274349312b80a063d04b483ef3b97a1f3de0d10e4f0d9',
+  'hu:own-curl:drive=set': '5d6d324480966938579a1f7bfcbe3cd8bb1305dd4ece7788a87dc096ebc5aa57',
+  'hu:own-helper:drive=none': '038002464057bfddd14752f7bab0985a682fba747660c071c7eccb781754dc5a',
+  'hu:own-helper:drive=set': '4816668fa50b5a4f03ae533cd2d4eaa7dd3874556af95d4b82f5af4265e72e6e',
+  'hu:shared-curl:drive=none': '9d5144cb9f3fb71c6c38ab6e2c344de10d0fd440ba1abd619d6b255139d6fec8',
+  'hu:shared-curl:drive=set': '7e0f4041e8c221dc2ca09331111f16d6fff6bcfbda6c189d23f86406de50940a',
+  'hu:shared-helper:drive=none': '9dec2360901e5d2e411e13cf555542cc222bdc7f5349b956777c2a316670cd5b',
+  'hu:shared-helper:drive=set': 'c8ac5923f074db00a34a0512290879ed9d329ae500eefb411c5c93507b631f69',
 }
 
 describe('the sub-agent creation prompt is byte-identical across the fleet base rules lift (N12)', () => {

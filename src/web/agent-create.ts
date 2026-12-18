@@ -18,6 +18,7 @@ import { loadCustomProvider } from './custom-providers.js'
 import { agentDir, writeAgentModel, writeAgentCustomProvider, writeAgentSecurityProfile, writeAgentDisplayName, writeAgentEngine, resolveModelId, listAgentNames, DEFAULT_MODEL, readJsonObjectForWrite } from './agent-config.js'
 import { scaffoldAgentDir, writeAgentSettingsFromProfile, generateClaudeMd, generateSoulMd, inheritedMcpConfigForNewAgent } from './agent-scaffold.js'
 import { validateAgentEngine, preflightCodexHome, syncCodexInstructions, omitDefaultCodexIdentity, type AgentEngineConfig } from './agent-engine.js'
+import { recordFromEngineConfig, writeEngineBoundaryRecord } from './agent-engine-boundary.js'
 import { agentTextLang } from './agent-text-lang.js'
 import { snapshotPersonaFile, writePersonaFileIfUnchanged } from './persona-write-guard.js'
 import { atomicWriteFileSync } from './atomic-write.js'
@@ -277,6 +278,8 @@ export async function createAgentFromSpec(data: Record<string, unknown>, engine?
     const configPath = join(agentDir(name), 'agent-config.json')
     const currentConfig = readJsonObjectForWrite(configPath)
     atomicWriteFileSync(configPath, JSON.stringify(omitDefaultCodexIdentity({ ...currentConfig, ...engineConfig }), null, 2))
+    // CODEXCONFHATAR1212: the start reads the boundary from the store, written here by the owner route only.
+    writeEngineBoundaryRecord(name, recordFromEngineConfig(engineConfig, 'api'))
   }
   // FORK (Péter GO 14132): a Copilot / Antigravity agent's engine is written AFTER the merge above, whose engine on the
   // codex axis is 'claude' for these (agent-engine.ts FORK_ENGINES) and would otherwise overwrite it. A plain Claude

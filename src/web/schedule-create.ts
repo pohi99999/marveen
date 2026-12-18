@@ -53,7 +53,12 @@ export function validateScheduleCreate(data: ScheduleCreateData): { ok: true; va
 }
 
 /** Step 2: refuse an existing name, write the task, register exactly the bytes written. */
-export function writeNewScheduledTask(v: ValidScheduleCreate, source: string): ScheduleCreateResult {
+export function writeNewScheduledTask(
+  v: ValidScheduleCreate,
+  source: string,
+  /** SCHEDCHATALLOW1208: only a chat the CALLER has checked against the agent's own paired chats, never the raw body. */
+  checked: { telegramChatId?: string } = {},
+): ScheduleCreateResult {
   const { name, data } = v
   if (existsSync(join(SCHEDULED_TASKS_DIR, name))) return { status: 409, body: { error: 'Schedule already exists' } }
   const isCommand = data.type === 'command'
@@ -67,6 +72,7 @@ export function writeNewScheduledTask(v: ValidScheduleCreate, source: string): S
     skipIfBusy: data.skipIfBusy === true,
     forceSend: data.forceSend === true,
     targetSession: data.targetSession || undefined,
+    telegramChatId: checked.telegramChatId,
     once: data.once,
     ...(isCommand && typeof data.command === 'string' ? { command: data.command } : {}),
     ...(isCommand && typeof data.timeoutMs === 'number' ? { timeoutMs: data.timeoutMs } : {}),

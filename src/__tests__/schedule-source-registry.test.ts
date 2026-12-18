@@ -673,7 +673,7 @@ describe('scheduled-task registry: the whole task dir is hashed', () => {
     // SCHEDCMDAPPROVAL1121: the create's write and registration live in schedule-create.ts, shared by the route and the
     // schedule_command consumer; the route creates through it with its own source label.
     const routes = readFileSync(join(__dirname, '../web/routes/schedules.ts'), 'utf-8')
-    expect(routes).toMatch(/writeNewScheduledTask\(v\.value, 'api:create'\)/)
+    expect(routes).toMatch(/writeNewScheduledTask\(v\.value, 'api:create', \{ telegramChatId: pairedChatId \?\? undefined \}\)/)
     const create = readFileSync(join(__dirname, '../web/schedule-create.ts'), 'utf-8')
     expect(create).toMatch(/registerScheduledTask\(name, source, written, \{ noUnwrittenDirFiles: true \}\)/)
   })

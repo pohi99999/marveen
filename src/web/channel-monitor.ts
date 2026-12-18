@@ -73,6 +73,7 @@ import { runPermissionPromptPass, clearPermissionPromptAlert } from './permissio
 import { getProvider, channelStateDir, channelStateDirEnvVar, readChannelToken, type ChannelProviderType } from '../channel-provider.js'
 import { attemptChannelMcpReconnect } from './channel-mcp-reconnect.js'
 import { readLastIngestionTimestampAcross, mainTranscriptDirs } from './inbound-probe.js'
+import { warnIfPrimaryNotAllowlisted } from './channel-drop-guard.js'
 import {
   decideDownAgentAction,
   AGENT_MAX_RESTART_ATTEMPTS,
@@ -1394,6 +1395,7 @@ export function respawnMainSessionFresh(): void {
     }
     ensureSharedClaudeOnboarded()
 
+    if (mainPrimaryConfigured(provider.type)) warnIfPrimaryNotAllowlisted(provider.pluginId, 'respawnMainSessionFresh')
     const claudeCmd = buildMainSessionRespawnCmd({
       claudePath: claudeBin(),
       pluginId: provider.pluginId,
@@ -1512,6 +1514,7 @@ export async function resumeMarveenSession(opts: { byMonitor?: boolean } = {}): 
     // bootcamp mass-"/login"); idempotent re-seed before every respawn.
     ensureSharedClaudeOnboarded()
 
+    if (mainPrimaryConfigured(provider.type)) warnIfPrimaryNotAllowlisted(provider.pluginId, 'resumeMarveenSession')
     const claudeCmd = buildMainSessionRespawnCmd({
       claudePath: claudeBin(),
       pluginId: provider.pluginId,
@@ -1865,6 +1868,7 @@ async function respawnMarveenSessionFresh(): Promise<{ ok: boolean; error?: stri
     const customProviderEnv = mainCustomProviderLaunchEnv(respawnConfig.isolatedConfigDir)
     // Same first-run-picker guard as resumeMarveenSession.
     ensureSharedClaudeOnboarded()
+    if (mainPrimaryConfigured(provider.type)) warnIfPrimaryNotAllowlisted(provider.pluginId, 'main session respawn')
     const claudeCmd = buildMainSessionRespawnCmd({
       claudePath: claudeBin(),
       pluginId: provider.pluginId,

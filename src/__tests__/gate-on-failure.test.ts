@@ -46,10 +46,11 @@ describe('which injectors set onFailure: block', () => {
     for (const x of e) for (const h of x.hooks) expect(h.onFailure, x.matcher).toBe(GATE_ON_FAILURE)
   })
 
-  it('the gates the owner did not name stay as they were (no onFailure)', () => {
+  // v1.56.0 (HOOKONFAILURE1203): upstream sets it on EVERY fail-closed gate, these three included.
+  it('since v1.56.0 the other fail-closed gates carry it too', () => {
     const s: Record<string, unknown> = {}
     injectDestructiveGate(s); injectKanbanWriteGate(s); injectDigestProvenanceGate(s)
-    for (const x of entries(s)) for (const h of x.hooks) expect(h.onFailure, x.matcher).toBeUndefined()
+    for (const x of entries(s)) for (const h of x.hooks) expect(h.onFailure, x.matcher).toBe(GATE_ON_FAILURE)
   })
 })
 

@@ -13,20 +13,22 @@ Minden lap két szemszögből mutatja be a funkciót:
 | [Heartbeat + fokozatos autonómia](heartbeat-autonomy.md) | Önjáró ütemezett ellenőrzések + kategóriánként állítható bizalmi-létra (jelez → javasol → autonóm) |
 | [Memória-rendszer](memory-system.md) | 3-tier (hot/warm/cold) FTS5 + napi salience decay + napi napló |
 | [Kanban + auto-breakdown](kanban.md) | Feladatkezelés LLM-es részfeladat-bontással |
-| [Ügynök-flotta + inter-agent kommunikáció](agent-fleet.md) | Több specializált ügynök közös üzenetsoron keresztül |
+| [Ügynök-flotta + inter-agent kommunikáció](agent-fleet.md) | Több specializált ügynök közös üzenetsoron keresztül ([EN](en/agent-fleet.md)) |
 | [Ügynök-létrehozás jóváhagyással](agent-create-approval.md) | Egy ügynök kérheti új ügynök létrehozását; a szerver tárolja és hash-eli a specifikációt, és csak a gazda jóváhagyása után hozza létre, ugyanazon a kódon, mint a dashboard (alapból KI) |
 | [Ütemezett shell-parancs jóváhagyással](schedule-command-approval.md) | A fő ügynök kérheti egy ütemezett shell-parancs létrehozását; a szerver tárolja és hash-eli, a gazda a parancsot szó szerint látja (csak ASCII), és csak a jóváhagyása után jön létre, egyszer (alapból BE) |
 | [Élesítés egy gombbal](fork-deploy-approval.md) | A fő ügynök kérheti egy ellenőrzött fork-PR élesítését; a szerver a gitből méri a régi és az új SHA-t, a gazda egy gombnyomására pontosan az a SHA kerül a fork main-re, a telepítésbe, és a vezérlőpult újraindul; hibánál visszaáll (alapból BE, csak macOS) |
 | [Föderáció](federation.md) | Több Marveen-példány összekötése: rendszer-minősített címzés (`teodor/backend-dev`) + HTTPS-híd, dashboard-menü, per-társ tokenek, automatikus ügynök-felkészítés, **képesség-alapú auto-routing** (LLM-katalógus) + fő-ügynök auto-drain, beépített rollback — opt-in, fail-closed |
 | [Skill-factory (öntanulás)](skill-factory.md) | Visszatérő munkafolyamatokból újrahasznosítható skill-ek |
-| [Channels (Telegram / Slack)](channels.md) | Natív üzenetküldő-integráció proaktív értesítésekkel |
+| [Channels (Telegram / Slack)](channels.md) | Natív üzenetküldő-integráció proaktív értesítésekkel ([EN](en/channels.md)) |
 | [Hangüzenetek (voice)](voice.md) | Per-agent STT+TTS: helyben futó hang oda-vissza Telegramon, ügynökönként állítható móddal |
 | [Printing-press CLI-k](printing-press-cli.md) | API nélküli oldalakhoz is agent-natív CLI generálás |
 | [CLI-nyilvántartás](cli-inventory.md) | A flotta parancssori eszközei a Kapcsolatok > CLI oldalon: parancsok, hitelesítés, hivatkozó skillek; a talált binárist leíró hívással futtatja ([EN](en/cli-inventory.md)) |
 | [Skool CLI](skool-cli.md) | Közösségi platform kezelése parancssorból (API nélkül) |
 | [connectors.hu](connectors-hu.md) | Üzleti API-átjáró (NAV, Billingo, Wise, fal.ai) MCP-n |
 | [Egy Google-jóváhagyás minden fogyasztónak](google-consent.md) | Egy telefonos jóváhagyás, egy refresh token a Gmail/Calendar/Drive MCP-knek és az API-szkripteknek, mindegyik a saját fájlformátumában; scope-hiány és 7 napos "Testing" token hangos jelzése ([EN](en/google-consent.md)) |
-| [Vault & titkosítás](vault.md) | Titkosított titok-tár (AES-256-GCM) OS-kulcstárral |
+| [Vault & titkosítás](vault.md) | Titkosított titok-tár (AES-256-GCM) OS-kulcstárral ([EN](en/vault.md)) |
+| [Egyéni model-providerek](custom-providers.md) | Nem-főágens ágensek bármilyen Anthropic Messages API-kompatibilis végponton, a dashboardból konfigurálva ([EN](en/custom-providers.md)) |
+| [Bash-sandbox ágensenként](bash-sandbox.md) | A listázott ügynökök Bash-parancsai a Claude Code sandboxában futnak: kifelé csak az engedélyezett hosztok és a helyi hálózat ([EN](en/bash-sandbox.md)) |
 | [Belépés-visszaút & vészreset](dashboard-auth-recovery.md) | Elfelejtett jelszó, kizárás, `security:reset` pánikgomb -- HTTP-független break-glass CLI |
 | [Dream-engine](dream-engine.md) | Éjszakai tudás-konszolidáció + reggeli prioritás-javaslatok |
 | [Proaktív hírszerző (intel registry)](intel-registry.md) | Óránkénti gyűjtő + napi brief közös SQLite tény-registry-vel, dedup + tény-életciklus |
@@ -45,11 +47,11 @@ Minden lap két szemszögből mutatja be a funkciót:
 
 _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (doctor.sh, CI) elbukik, ha elavult. Kézzel ne szerkeszd. Csak követett fájlokból számol (az `agents/` és a `.mcp.json` host-lokális, ezért nincs itt)._
 
-- Route-modulok (`src/web/routes/*.ts`): **72**, egyedi `/api/...` útvonal-literál bennük: **225**
+- Route-modulok (`src/web/routes/*.ts`): **75**, egyedi `/api/...` útvonal-literál bennük: **232**
 - Claude Code hookok (`.claude/settings.json`): **8** esemény, **62** bejegyzés, **33** szkript a `scripts/hooks/` alatt
 - Seed ütemezett feladatok (`scheduled-tasks/`): **8** -- dream-engine, heti-mentes-kulso, ledger-live-drain, memoria-heartbeat, memoria-konzisztencia, napi-mentes, reggeli-napindito, usage-collect
 - Git-hook telepítők (`scripts/install-*-hook.sh`): **10** -- channel-image, commit-identity, git-guard, hook-proof, prod-tree-guard, review-gate, secret-gate, slack-progress, telegram-image, telegram-progress
-- Dokumentációs lapok a `docs/` alatt: **81**, ebből a fenti táblázat linkel **27**
+- Dokumentációs lapok a `docs/` alatt: **82**, ebből a fenti táblázat linkel **29**
 
 ### Lapok, amiket a fenti táblázat még nem sorol be
 
@@ -60,14 +62,12 @@ _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (d
 - [agent-send-exceptions](agent-send-exceptions.md)
 - [agent-state-observer](agent-state-observer.md)
 - [archivalt-kartyak](archivalt-kartyak.md)
-- [bash-sandbox](bash-sandbox.md)
 - [board-access](board-access.md)
 - [channel-reply-guard](channel-reply-guard.md)
 - [computer-use-access](computer-use-access.md)
 - [config-reference](config-reference.md)
 - [conversation-continuity](conversation-continuity.md)
 - [credential-gate](credential-gate.md)
-- [custom-providers](custom-providers.md)
 - [db-write-gate](db-write-gate.md)
 - [delivery-progress-guard](delivery-progress-guard.md)
 - [destruktiv-kapu-hamis-pozitiv-meres](destruktiv-kapu-hamis-pozitiv-meres.md)
@@ -81,6 +81,7 @@ _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (d
 - [graph-office-convert](graph-office-convert.md)
 - [http-probe](http-probe.md)
 - [ideabox](ideabox.md)
+- [inbox-delivery-receipts](inbox-delivery-receipts.md)
 - [install-non-interactive](install-non-interactive.md)
 - [inter-agent-send-reliability](inter-agent-send-reliability.md)
 - [kutatas](kutatas.md)
