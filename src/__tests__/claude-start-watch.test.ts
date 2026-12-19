@@ -180,16 +180,17 @@ describe('the messages (CLAUDESTARTWATCH1219)', () => {
 describe('the text says what to do', () => {
   it('on a Mac it sends the owner to the screen, elsewhere it does not talk about a Mac', () => {
     expect(blockedText(3, 'darwin')).toContain('nézz rá a Mac képernyőjére')
+    expect(blockedText(3, 'darwin')).toContain('Ha nem vagy biztos benne, ne hagyd jóvá, és írj nekem, amint elérhető vagyok.')
     expect(blockedText(3, 'linux')).not.toContain('Mac')
     for (const t of [blockedText(3, 'darwin'), blockedText(3, 'linux'), brokenText(3), recoveredText(3)]) expect(t).not.toContain('\u2014')
   })
 })
 
 describe('the text for a claude that ends with an error', () => {
-  it('sends the owner to the main agent, not to an approval on the screen', () => {
-    expect(brokenText(3, 'Bot')).toContain('Írj a fő ügynöknek (Bot)')
-    expect(brokenText(3, 'Bot')).toContain('nincs mit jóváhagynod')
-    expect(brokenText(3, 'Bot')).not.toContain('nézz rá a Mac')
+  it('asks the owner to write back, not to approve anything on the screen', () => {
+    expect(brokenText(3)).toContain('Írj nekem, hogy nézzek rá.')
+    expect(brokenText(3)).toContain('nincs mit jóváhagynod')
+    expect(brokenText(3)).not.toContain('nézz rá a Mac')
   })
 })
 
@@ -219,11 +220,13 @@ describe('the probe, with real processes', () => {
   }
   const pids = () => readFileSync(join(dir, 'pids'), 'utf-8').trim().split('\n').map(Number)
 
-  it('an answer is ok; an error exit and a missing binary are errors', async () => {
+  it('an answer is ok; an error exit, a kill by the system and a missing binary are errors', async () => {
     const ok = stub('echo 1.2.3')
     expect(await createStartProbe(() => ok).probe()).toBe('ok')
     const bad = stub('exit 3')
     expect(await createStartProbe(() => bad).probe()).toBe('error')
+    const killed = stub('kill -9 $$')
+    expect(await createStartProbe(() => killed).probe()).toBe('error')
     expect(await createStartProbe(() => join(dir, 'none')).probe()).toBe('error')
     expect(await createStartProbe(() => null).probe()).toBe('error')
   })

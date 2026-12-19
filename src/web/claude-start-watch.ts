@@ -11,13 +11,14 @@
 // when it is over. The probe normally answers in about 0.01 s, so a 10 s
 // silence twice in a row, a minute apart, is not load.
 //
-// A probe that ends with an error (no binary, a bad exit code) stops the agents
-// just the same, so it is the same case with the same count. Only the advice
-// differs: there is nothing to approve on the screen, somebody has to look at it.
+// A probe that ends with an error (no binary, a bad exit code, killed by the
+// system) stops the agents just the same, so it is the same case with the same
+// count. Only the advice differs: there is nothing to approve on the screen,
+// somebody has to look at it.
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { BOT_NAME, STORE_DIR } from '../config.js'
+import { STORE_DIR } from '../config.js'
 import { logger } from '../logger.js'
 import { notifyOwner } from '../notify.js'
 import { tryResolveFromPath } from '../platform.js'
@@ -66,11 +67,12 @@ function minutesSince(since: number | null, now: number): number {
 export function blockedText(minutes: number, platform: NodeJS.Platform = process.platform): string {
   const head = `⚠️ A Claude Code nem tud elindulni a gépen, legalább ${minutes} perce. Amíg ez tart, a most induló ügynökök állnak.\n\n`
   if (platform !== 'darwin') return `${head}Mit tegyél: nézz rá a gépre, mert az ok innen nem látszik. Ha megoldódott, írok.`
-  return `${head}Mit tegyél: nézz rá a Mac képernyőjére. Lehet, hogy a Mac azt kérdezi, elindulhat-e a Claude Code. Ha ilyen kérdést látsz, és tényleg a Claude Code-ról szól, hagyd jóvá.\n\nHa nincs ilyen kérdés, más az ok, azt a gépnél kell megnézni. Ha megoldódott, írok.`
+  return `${head}Mit tegyél: nézz rá a Mac képernyőjére. Lehet, hogy a Mac azt kérdezi, elindulhat-e a Claude Code. Ha ilyen kérdést látsz, és tényleg a Claude Code-ról szól, hagyd jóvá. Ha nem vagy biztos benne, ne hagyd jóvá, és írj nekem, amint elérhető vagyok.\n\nHa nincs ilyen kérdés, más az ok, azt a gépnél kell megnézni. Ha megoldódott, írok.`
 }
 
-export function brokenText(minutes: number, mainAgent: string = BOT_NAME): string {
-  return `⚠️ A Claude Code hibával leáll vagy hiányzik a gépről, legalább ${minutes} perce. Amíg ez tart, a most induló ügynökök állnak.\n\nMit tegyél: a képernyőn most nincs mit jóváhagynod. Írj a fő ügynöknek (${mainAgent}), hogy nézzen rá. Ha nem válaszol, ő sem fut: akkor a gépnél kell megnézni. Ha megoldódott, írok.`
+// "Me" in these texts is the main agent: they arrive in its own chat.
+export function brokenText(minutes: number): string {
+  return `⚠️ A Claude Code hibával leáll vagy hiányzik a gépről, legalább ${minutes} perce. Amíg ez tart, a most induló ügynökök állnak.\n\nMit tegyél: a képernyőn most nincs mit jóváhagynod. Írj nekem, hogy nézzek rá. Ha nem válaszolok, én sem futok: akkor a gépnél kell megnézni. Ha megoldódott, írok.`
 }
 
 export function recoveredText(minutes: number): string {
@@ -123,8 +125,8 @@ export function createStartProbe(
         logger.warn({ err: err.message }, 'claude start watch: the probe could not be started')
         done('error')
       })
-      child.once('exit', code => {
-        if (code !== 0 && !timedOut) logger.warn({ code }, 'claude start watch: claude --version ended with an error')
+      child.once('exit', (code, signal) => {
+        if (code !== 0 && !timedOut) logger.warn({ code, signal }, 'claude start watch: claude --version ended with an error')
         done(code === 0 ? 'ok' : 'error')
       })
     })
