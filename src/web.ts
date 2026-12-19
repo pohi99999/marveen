@@ -55,6 +55,7 @@ import { startQuotaNotice } from './web/quota-notice.js'
 import { startTelegramInboundReplay } from './web/telegram-inbound-replay.js'
 import { startChannelDropGuard } from './web/channel-drop-guard.js'
 import { startTeamsCredentialMonitor } from './web/teams-credential-monitor.js'
+import { startClaudeStartWatch } from './web/claude-start-watch.js'
 import { startStuckInputWatcher } from './web/stuck-input-watcher.js'
 import { startMessageSeenSweep } from './web/message-seen-sweep.js'
 import { startMidTurnCommandWatcher } from './web/midturn-commands.js'
@@ -697,6 +698,10 @@ export function startWebServer(port = 3420): http.Server {
   const stuckInputInterval = servicesOff ? undefined : startStuckInputWatcher()
   if (!servicesOff) logger.info('Stuck-input watcher started (15s poll, 20s offset)')
 
+  // CLAUDESTARTWATCH1219: tells the owner when no claude process can start (then no agent can).
+  const claudeStartWatch = servicesOff ? undefined : startClaudeStartWatch()
+  if (!servicesOff) logger.info('Claude start watch started (5min poll, 60s offset)')
+
   const messageSeenInterval = servicesOff ? undefined : startMessageSeenSweep()
   if (!servicesOff) logger.info('Message-seen sweep started (60s poll)')
 
@@ -1072,6 +1077,7 @@ setInterval(() => { try { sweepExpiredDesktopLock() } catch { /* never kill the 
     if (teamsCredentialInterval) clearInterval(teamsCredentialInterval)
     if (costsSyncInterval) clearInterval(costsSyncInterval)
     clearInterval(stuckInputInterval)
+    claudeStartWatch?.stop()
     if (messageSeenInterval) clearInterval(messageSeenInterval)
     if (midTurnCommandInterval) clearInterval(midTurnCommandInterval)
     if (approvalCallbackInterval) clearInterval(approvalCallbackInterval)
