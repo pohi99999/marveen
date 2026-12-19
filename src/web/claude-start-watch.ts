@@ -3,7 +3,7 @@
 // Measured 2026-12-19: after a host reboot macOS showed its own approval prompt
 // for the freshly updated Claude Code binary and held every start of it for
 // 7 hours. No agent was up, the main session included, so nobody could tell the
-// owner. The dashboard was up, and its own `claude --version` probe timed out 29
+// owner. The dashboard was up, and its own `claude --version` probe timed out 30
 // times that night, but that was only a log line.
 //
 // So the dashboard asks regularly, and tells the owner directly on the
