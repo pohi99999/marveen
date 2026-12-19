@@ -4840,17 +4840,31 @@ const IDENTITY_SEND_DELAY_MS = 5000
 export const STARTUP_GATE_WATCH_MS = 30_000
 const STARTUP_GATE_POLL_MS = 1000
 
+// RENAMEPARK1219: no prompt within the startup watch means claude itself has
+// not drawn its TUI yet. Measured 2026-12-19: after a host reboot macOS held
+// every claude start behind its own approval prompt for 7 hours, and the
+// /rename typed into those bare terminals ended up parked in the input box when
+// the TUI came up (the Enter typed before that does not submit). So the
+// identity setup waits on, with a slow poll, and types only once a prompt is
+// there. Ends early when the session is gone or was started again.
+export const LATE_PROMPT_WATCH_MS = 12 * 60 * 60 * 1000
+export const LATE_PROMPT_POLL_MS = 30_000
+const LATE_PROMPT_MAX_UNREADABLE = 10
+
 export type StartupGateOutcome = 'ready' | 'cleared' | 'login' | 'blocked' | 'timeout'
 
 export async function settleStartupGates(
   session: string,
   host: string | null = null,
   watchMs: number = STARTUP_GATE_WATCH_MS,
+  opts: { pollMs?: number; keepWaiting?: (pane: string | null) => boolean } = {},
 ): Promise<StartupGateOutcome> {
+  const pollMs = opts.pollMs ?? STARTUP_GATE_POLL_MS
   const deadline = Date.now() + watchMs
   let answered = false
   for (;;) {
     const pane = capturePane(session, host)
+    if (opts.keepWaiting != null && !opts.keepWaiting(pane)) return 'timeout'
     if (pane != null) {
       if (detectsFirstRunGate(pane) != null) {
         // Keystrokes into the pane go through the per-pane send lane
@@ -4872,9 +4886,14 @@ export async function settleStartupGates(
       }
     }
     if (Date.now() >= deadline) return 'timeout'
-    await delay(STARTUP_GATE_POLL_MS)
+    await delay(pollMs)
   }
 }
+
+// The newest identity setup per pane. A restart schedules a new one, and the
+// older one, possibly still waiting for a late prompt, must then stand down:
+// two of them would type the /rename twice.
+const identitySetupGeneration = new Map<string, number>()
 
 // The identity /rename is text followed by Enter. Typed into a dialog, the
 // text is dropped and the Enter CONFIRMS the highlighted option -- which is
@@ -4883,8 +4902,12 @@ export async function settleStartupGates(
 // message: detectsBlockingMenu leaves the held-peer dialog out (so the menu
 // pass never Escapes it), and on that dialog the Enter would confirm the
 // highlighted "Deliver this message to Claude" on the user's behalf.
+// RENAMEPARK1219: nor into a pane with no Claude Code surface at all
+// ('unknown': a bare terminal before the TUI is drawn, or after it quit). The
+// text is kept by the terminal and parks in the input box later.
 export function paneRefusesIdentityCommand(pane: string | null): boolean {
   if (pane == null) return true
+  if (detectPaneState(pane) === 'unknown') return true
   return detectsFirstRunGate(pane) != null || detectsBlockingMenu(pane) || detectsHeldPeerMessage(pane)
 }
 
@@ -4917,17 +4940,35 @@ const IDENTITY_LANE_MAX_ATTEMPTS = 5
 // can inject arbitrary text into another writer's framed message is exactly the
 // defect class #885 closed for deliveries.
 export async function scheduleIdentitySetup(session: string, displayName: string, host: string | null = null): Promise<void> {
+  const setupKey = `${host ?? 'local'}::${session}`
+  const generation = (identitySetupGeneration.get(setupKey) ?? 0) + 1
+  identitySetupGeneration.set(setupKey, generation)
+  const isCurrent = (): boolean => identitySetupGeneration.get(setupKey) === generation
   setTimeout(() => {
     void (async () => {
       // Startup dialogs first: nothing below may reach the
       // pane while a dialog is in front of the prompt.
       try {
-        const gates = await settleStartupGates(session, host)
+        let gates = await settleStartupGates(session, host)
+        if (gates === 'timeout') {
+          logger.warn({ session, watchMs: STARTUP_GATE_WATCH_MS, lateWatchMs: LATE_PROMPT_WATCH_MS },
+            'Post-spawn: no Claude Code prompt within the startup watch; NOT typing the /rename, waiting on for the prompt (RENAMEPARK1219)')
+          let unreadable = 0
+          gates = await settleStartupGates(session, host, LATE_PROMPT_WATCH_MS, {
+            pollMs: LATE_PROMPT_POLL_MS,
+            keepWaiting: pane => {
+              unreadable = pane == null ? unreadable + 1 : 0
+              return isCurrent() && unreadable < LATE_PROMPT_MAX_UNREADABLE
+            },
+          })
+          if (gates === 'timeout') {
+            logger.warn({ session, displayName, superseded: !isCurrent() },
+              'Post-spawn: gave up waiting for a Claude Code prompt (session gone, started again, or the long watch ended); /rename not typed')
+            return
+          }
+        }
         if (gates === 'cleared') {
           logger.info({ session }, 'Post-spawn: answered the startup dialog(s), prompt is up')
-        } else if (gates === 'timeout') {
-          logger.warn({ session, watchMs: STARTUP_GATE_WATCH_MS },
-            'Post-spawn: no Claude Code prompt within the startup watch; continuing (the /rename still refuses to type into a dialog)')
         } else if (gates !== 'ready') {
           logger.warn({ session, outcome: gates },
             'Post-spawn: session is still behind a startup dialog -- NOT answered here (no safe key); the channel monitor sweep re-checks it')
@@ -4975,7 +5016,7 @@ export async function scheduleIdentitySetup(session: string, displayName: string
               releaseIdentityLane()
               logger.info(
                 { session, displayName, attempt, max: IDENTITY_LANE_MAX_ATTEMPTS },
-                'Identity /rename deferred -- a dialog is in front of the prompt; never typing text+Enter into it',
+                'Identity /rename deferred -- a dialog is in front of the prompt, or no prompt is drawn; never typing text+Enter into it',
               )
               await delay(IDENTITY_LANE_RETRY_MS)
               continue

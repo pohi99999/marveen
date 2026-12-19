@@ -24,6 +24,8 @@
 // Deliberately in-process and lossy-on-restart: a record that does not survive
 // a dashboard restart simply means the watcher falls back to its previous
 // conservative behaviour (hold), never to something less safe.
+// One text needs no record: the session's own identity `/rename`, see
+// own-parked-input.ts (RENAMEPARK1219).
 
 const RECORD_TTL_MS = 10 * 60 * 1000
 
