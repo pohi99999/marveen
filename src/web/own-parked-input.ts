@@ -20,7 +20,7 @@ import { BOT_NAME } from '../config.js'
 import { MAIN_CHANNELS_SESSION } from './main-agent.js'
 import { readAgentDisplayName } from './agent-config.js'
 import { agentSessionName, identitySlashCommands } from './agent-process.js'
-import { getInjectedPrompt, matchesInjectedPrompt, squashForMatch } from './injected-prompt-registry.js'
+import { getInjectedPrompt, matchesInjectedPrompt } from './injected-prompt-registry.js'
 
 /** The `/rename` the dashboard (or channels.sh) types into this session, or null when it types none. */
 export function identityCommandForSession(session: string): string | null {
@@ -32,11 +32,16 @@ export function identityCommandForSession(session: string): string | null {
   return identitySlashCommands(readAgentDisplayName(name))[0] ?? null
 }
 
-/** Exact match only, blind to where the terminal wrapped the line. Pure. */
+/**
+ * Exact match only. A run of whitespace counts as one space, the way
+ * parkedInputText() reads the box, but a space is never dropped: "/rename Ab c"
+ * names another session than "/rename Abc". A name so long that the terminal
+ * breaks it inside a word does not match, and stays untouched. Pure.
+ */
 export function matchesIdentityCommand(parked: string | null, command: string | null): boolean {
   if (parked == null || command == null) return false
-  if (!/^\s*\/rename\s/.test(parked)) return false
-  return squashForMatch(parked) === squashForMatch(command)
+  const flat = (text: string): string => text.replace(/\s+/g, ' ').trim()
+  return flat(parked) === flat(command)
 }
 
 /** The original text of the parked line when it is provably ours, else null. */

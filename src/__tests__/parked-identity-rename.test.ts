@@ -163,6 +163,8 @@ describe('the watcher submits our own parked /rename after its record is gone', 
     ['a /rename to another name', '/rename Valaki'],
     ['our /rename with more text after it', `${OWN} es a holnapi lista`],
     ['a shorter piece of our /rename', '/rename Park'],
+    ['our name with a space in it', '/rename Park test'],
+    ['our /rename without its space', '/renameParktest'],
     ['another slash command', '/clear'],
     ['our /rename quoted in a sentence', `ird be hogy ${OWN}`],
   ])('%s stays untouched', async (_label, text) => {
