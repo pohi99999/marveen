@@ -158,6 +158,14 @@ describe('the text says what to do', () => {
   })
 })
 
+describe('the length of the case', () => {
+  it('is in minutes up to two hours, in hours above', () => {
+    expect(recoveredText(120)).toContain('Kb. 120 percig állt.')
+    expect(recoveredText(121)).toContain('Kb. 2 órán át állt.')
+    expect(recoveredText(422)).toContain('Kb. 7 órán át állt.')
+  })
+})
+
 describe('the dashboard runs it', () => {
   const web = readFileSync(join(__dirname, '..', 'web.ts'), 'utf-8')
   it('starts it with the other services and stops it on shutdown', () => {

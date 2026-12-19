@@ -69,7 +69,8 @@ export function blockedText(minutes: number, platform: NodeJS.Platform = process
 }
 
 export function recoveredText(minutes: number): string {
-  return `✅ A Claude Code újra el tud indulni a gépen. Kb. ${minutes} percig állt.`
+  const length = minutes > 120 ? `${Math.round(minutes / 60)} órán át` : `${minutes} percig`
+  return `✅ A Claude Code újra el tud indulni a gépen. Kb. ${length} állt.`
 }
 
 // A probe that leaves nothing behind. SIGKILL, because a held process need not
