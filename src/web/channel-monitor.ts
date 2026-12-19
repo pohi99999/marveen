@@ -53,7 +53,7 @@ import { withSessionSendLock } from './session-send-lock.js'
 import { reapChannelOrphans, reapDetachedChannelClaudes, collectPollerEvidence, reapForeignMainPollers, reapGromzoOrphans, scheduleGromzoOrphanReap } from './channel-poller-reap.js'
 import { probeTelegramConflict } from './channel-conflict-probe.js'
 import { schedulePluginUnlockAfterRespawn, wasPluginConfirmedAbsent, clearPluginAbsent } from './channel-plugin-unlock.js'
-import { getInjectedPrompt, matchesInjectedPrompt } from './injected-prompt-registry.js'
+import { ownParkedText } from './own-parked-input.js'
 import {
   detectPaneState, idleConsideringDimGhost, detectQuotaWall, decidePaneErrorAlert, detectsBlockingMenu, detectsPermissionDialog, detectsFirstRunGate, detectsModelConsentDialog, type PaneErrorAlertState, type PaneState,
   stuckInputSignature, decideStuckInputRecovery, parkedChannelInput,
@@ -693,8 +693,10 @@ export async function recoverStuckInputForSession(
     // STUCKINPUT827: what the sender actually typed into THIS pane, if it is
     // still on record. A match turns the lossy scrape into a known message and
     // opens the 'reinject-recorded' path (see decideStuckInputAction).
-    const recorded = getInjectedPrompt(session)
-    const recordedMatch = matchesInjectedPrompt(parkedInputText(pane), recorded)
+    // RENAMEPARK1219: the session's own identity /rename counts as known text
+    // after its record expired too -- see own-parked-input.ts.
+    const ownText = ownParkedText(session, parkedInputText(pane))
+    const recordedMatch = ownText != null
     const facts: StuckInputActionFacts = {
       escalate: attempt > MAIN_STUCK_ENTER_ATTEMPTS,
       rowCount: parkedInputRowCount(pane),
@@ -708,7 +710,7 @@ export async function recoverStuckInputForSession(
       recordedMatch,
     }
     const action = decideStuckInputAction(facts)
-    await performStuckInputAction(session, action, pane, block, sig, attempt, recorded?.text ?? null)
+    await performStuckInputAction(session, action, pane, block, sig, attempt, ownText)
   }
   return decision.next
 }
@@ -864,7 +866,7 @@ async function performStuckInputAction(
         submitted = true
         break
       case 'hold':
-        logger.warn({ session, attempt }, 'Stuck input -- multi-row/truncated, holding (no bare-Enter; awaiting keystroke fix)')
+        logger.warn({ session, attempt }, 'Stuck input -- holding: the parked text is not provably ours, or it is multi-row/truncated (no keystroke sent)')
         break
     }
   } catch (err) {
@@ -2295,8 +2297,7 @@ async function maybeRestartWedgedMainChannel(state: StuckInputState): Promise<vo
   // (machineOrigin && !softRemedy) then wrongly allows a hard restart on a
   // routine tick instead of deferring to it (measured 2026-08-25: two false
   // hard restarts of the main channel for exactly this shape of park).
-  const recorded = parkedView != null ? getInjectedPrompt(MAIN_CHANNELS_SESSION) : null
-  const recordedMatch = matchesInjectedPrompt(parkedView != null ? parkedInputText(parkedView) : null, recorded)
+  const recordedMatch = parkedView != null && ownParkedText(MAIN_CHANNELS_SESSION, parkedInputText(parkedView)) != null
   const softRemedy = parkedView != null && parkedMainInputHasRemedy(parkedView, recordedMatch)
   const action = applyStuckRestartBusyGuard(paneState, decideStuckInputRestart(
     parked, state.attempts, MAIN_STUCK_THRESHOLDS.maxAttempts,
