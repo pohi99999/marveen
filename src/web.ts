@@ -63,6 +63,7 @@ import { startInboxNudgeWatcher } from './web/inbox-nudge-watcher.js'
 import { startStuckToolCallWatcher } from './web/stuck-tool-call-watcher.js'
 import { startReauthHealer } from './web/reauth-healer.js'
 import { startAutoRestartRunner } from './web/auto-restart-runner.js'
+import { startFreshStartAfterTask } from './web/fresh-start-after-task.js'
 import { backgroundServicesOff, STANDBY_NOTICE } from './standby.js'
 import { startModelFallbackRunner } from './web/model-fallback-runner.js'
 import { startModelLimitWatch } from './web/model-limit-watch.js'
@@ -719,6 +720,9 @@ export function startWebServer(port = 3420): http.Server {
   const autoRestartInterval = servicesOff ? undefined : startAutoRestartRunner()
   if (!servicesOff) logger.info('Auto-restart runner started (60s poll, 40s offset)')
 
+  // FRESHAFTERTASK1220: does nothing unless store/fresh-start-after-task.json switches it on.
+  const freshStartAfterTask = servicesOff ? undefined : startFreshStartAfterTask()
+
   const modelFallbackInterval = servicesOff ? undefined : startModelFallbackRunner()
   if (!servicesOff) logger.info('Model-fallback runner started (60s poll, 50s offset)')
 
@@ -1080,6 +1084,7 @@ setInterval(() => { try { sweepExpiredDesktopLock() } catch { /* never kill the 
     if (inboxNudgeInterval) clearInterval(inboxNudgeInterval)
     if (reauthHealerInterval) clearInterval(reauthHealerInterval)
     clearInterval(autoRestartInterval)
+    freshStartAfterTask?.stop()
     clearInterval(modelFallbackInterval)
     clearInterval(modelLimitInterval)
     clearInterval(kanbanArchiveInterval)

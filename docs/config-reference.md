@@ -16,6 +16,8 @@ Ezek a fájlok a dashboard által kezelt, futásidőben módosuló konfiguráci�
 | `store/dashboard-settings.json` | dashboard UI | GitHub repo integráció, frissítési beállítások |
 | `store/agents-desired.json` | dashboard UI | Melyik sub-ágenseket kell életben tartani (auto-restart lista) |
 | `store/auto-restart.json` | dashboard UI | Ágensenként auto-restart konfiguráció (enabled, mode, dailyTime) |
+| `store/fresh-start-after-task.json` | kézzel (opcionális) | Friss indítás egy ágens esti feladata után, ha nagy a kontextusa -- ld. lent |
+| `store/fresh-start-after-task.jsonl` | automatikus | Az előző minden döntése soronként: elindította vagy kihagyta, miért, és mekkora volt a kontextus |
 | `store/vault.json` | dashboard UI | Titkosított titkos kulcsok (AES-256-GCM) |
 | `store/.vault-key` | nem | Vault visszafejtési kulcs (OS keychain-be migrált, ha elérhető) |
 | `store/schedule-last-run.json` | automatikus | Ütemezett feladatok utolsó futási időbélyege (crash-safe skip) |
@@ -525,6 +527,23 @@ FROM config_change_log ORDER BY created_at DESC LIMIT 20;
 ```
 
 Autonómia szintek: `1` = csak jelez, `2` = javasol + jóváhagyás kell, `3` = autonóm + utólag jelent. `locked: true` esetén max szint 1 (hard safety szabály miatt nem emelhető).
+
+### fresh-start-after-task.json struktúra
+
+Ha egy ágens körei között órák telnek el, a prompt-cache közben lejár, és szinte minden kör első kérése újra kifizeti a teljes kontextust. Közvetlenül egy kör után a cache még meleg, ilyenkor olcsó átadót íratni és friss sessiont indítani. Ez a beállítás ezt végzi el naponta legfeljebb egyszer, egyetlen ágensnél.
+
+Alapból ki van kapcsolva: fájl nélkül, vagy `"enabled": true` nélkül nem csinál semmit. A dashboard percenként újraolvassa, a be- és kikapcsoláshoz nem kell újraindítani.
+
+```json
+{ "enabled": true, "agent": "dani", "task": "esti-jelentes", "time": "20:45", "minContextTokens": 150000 }
+```
+
+- `agent`, `task`, `time`: melyik ágens melyik ütemezett feladata után. A `time` (helyi idő) utáni első futás számít, tehát a napközbeni futások nem.
+- `minContextTokens`: csak efölött indít. 10 000 alatti érték hibás beállításnak számít.
+
+A feladat vége után 3 perccel dönt, naponta egyszer. Kihagyja a napot, ha a feladat nem futott le rendben, a kontextus nem nagyobb a küszöbnél vagy nem mérhető, van függő üzenet az ágensnek, vagy az ágens nem tétlen (futó kör, háttér-munka, használati korlát). Aznap nem próbálja újra. Maga az indítás ugyanaz, mint a `POST /api/agents/<név>/fresh-start`: átadóval indul, és soha nem kényszerít.
+
+Minden döntés egy sor a `store/fresh-start-after-task.jsonl`-ben: `decision` (`starting`, utána `started`; vagy `skipped`), `reason`, `contextTokens`. A `started` azt jelenti, hogy az átadó kérése kiment; ha az újraindítás ezután elmarad, arról a fő ágens üzenetet kap.
 
 ### extra-hooks.json struktúra
 

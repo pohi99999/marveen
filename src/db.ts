@@ -7097,6 +7097,17 @@ export function reconcileOpenTaskRuns(now = Date.now()): number {
  * judgement the operator can make: "running 5 min, typically finishes in 40 s"
  * says something; "running 5 min" alone does not.
  */
+/** The newest run of a task by one agent at or after `sinceMs`, or null. Only rows that opened a run: 'skipped' and the like are log lines. */
+export function latestTaskRunSince(name: string, agent: string, sinceMs: number): { completed_at: number | null; outcome: string | null } | null {
+  const open = [...OPEN_TASK_RUN_STATUSES]
+  const row = db.prepare(
+    `SELECT completed_at, outcome FROM task_runs
+     WHERE name = ? AND agent = ? AND ts >= ? AND status IN (${open.map(() => '?').join(', ')})
+     ORDER BY ts DESC, id DESC LIMIT 1`
+  ).get(name, agent, sinceMs, ...open) as { completed_at: number | null; outcome: string | null } | undefined
+  return row ?? null
+}
+
 /** The dispatch status of one task_runs row ('fired' | 'fired_late' | 'fired_busy' | ...), or null. */
 export function getTaskRunStatus(runId: number): string | null {
   const row = db.prepare('SELECT status FROM task_runs WHERE id = ?').get(runId) as { status: string } | undefined

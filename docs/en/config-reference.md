@@ -16,6 +16,8 @@ These files are managed by the dashboard and change at runtime. They are not che
 | `store/dashboard-settings.json` | dashboard UI | GitHub repo integration, update settings |
 | `store/agents-desired.json` | dashboard UI | Which sub-agents to keep alive (auto-restart list) |
 | `store/auto-restart.json` | dashboard UI | Per-agent auto-restart config (enabled, mode, dailyTime) |
+| `store/fresh-start-after-task.json` | by hand (optional) | Fresh start after one agent's evening task when its context is large -- see below |
+| `store/fresh-start-after-task.jsonl` | automatic | Every decision of the above, one per line: started or skipped, why, and how large the context was |
 | `store/vault.json` | dashboard UI | Encrypted secrets (AES-256-GCM) |
 | `store/.vault-key` | no | Vault decryption key (migrated to OS keychain when available) |
 | `store/schedule-last-run.json` | automatic | Last-run timestamps for scheduled tasks (crash-safe skip guard) |
@@ -423,6 +425,23 @@ FROM config_change_log ORDER BY created_at DESC LIMIT 20;
 ```
 
 Autonomy levels: `1` = notify only, `2` = propose + approval required, `3` = autonomous + reports afterwards. `locked: true` means max level is 1 (cannot be raised due to hard safety rule).
+
+### fresh-start-after-task.json Structure
+
+When an agent's rounds are hours apart, its prompt cache expires in between, and the first request of nearly every round pays for the whole context again. Right after a round the cache is still warm, so that is the cheap moment to have it write a handoff and come back as a new session. This setting does that, at most once a day, for one agent.
+
+It is off by default: without the file, or without `"enabled": true`, it does nothing. The dashboard reads it again every minute, so switching it on or off needs no restart.
+
+```json
+{ "enabled": true, "agent": "dani", "task": "evening-report", "time": "20:45", "minContextTokens": 150000 }
+```
+
+- `agent`, `task`, `time`: after which agent's which scheduled task. The run that counts is the one at or after `time` (local time), so the runs earlier in the day do not.
+- `minContextTokens`: it starts only above this. A value under 10,000 counts as a broken config.
+
+It decides 3 minutes after the task ended, once a day. The day is skipped when the task did not run properly, the context is not larger than the threshold or cannot be measured, the agent has a pending message, or the agent is not idle (a running turn, background work, a usage limit). There is no second try that day. The start itself is the same as `POST /api/agents/<name>/fresh-start`: it goes through a handoff and never forces.
+
+Every decision is one line in `store/fresh-start-after-task.jsonl`: `decision` (`starting`, then `started`; or `skipped`), `reason`, `contextTokens`. `started` means that the handoff request went out; if the restart does not follow, the main agent gets a message about it.
 
 ### extra-hooks.json Structure
 
