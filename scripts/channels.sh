@@ -2593,6 +2593,10 @@ PANE_EXIT_STATUS=""
 # detector (channel-monitor.ts) says THAT a respawn happened, this file says
 # WHY. Best-effort by design: a failed write must never break the watchdog.
 CHANNELS_RESPAWN_LOG="$INSTALL_DIR/store/channels-respawn.log"
+# STARTSCREEN1219: keep the screen of a failed start (secrets masked). Without
+# the library the save is a no-op: a missing helper must not block a restart.
+# shellcheck source=lib/start-screen.sh
+. "$INSTALL_DIR/scripts/lib/start-screen.sh" 2>/dev/null || start_screen_save() { return 0; }
 # Best-effort capture of the plugin's OWN exit reason (SIGINT/SIGTERM/"exited
 # cleanly"/"connection closed after Xs"), from Claude Code's per-MCP-server
 # debug log. The watchdog below only ever sees bot.pid disappear -- it never
@@ -2840,6 +2844,7 @@ while $TMUX has-session -t "=$SESSION:" 2>/dev/null; do
       echo "$_next_streak" > "$NEVER_STARTED_STREAK_FILE" 2>/dev/null || true
       echo "WARN: $CHANNEL_PROVIDER plugin never started within ${PLUGIN_NEVER_STARTED_BUDGET}s -- exiting for service-manager restart (consecutive: $_next_streak, next budget: $(never_started_budget "$_next_streak")s)" >&2
       respawn_log "never-started: $CHANNEL_PROVIDER plugin never started within ${PLUGIN_NEVER_STARTED_BUDGET}s (consecutive: $_next_streak, next budget: $(never_started_budget "$_next_streak")s)"
+      respawn_log "start-screen: $(start_screen_save "$TMUX" "=$SESSION:" "$INSTALL_DIR" never-started)"
       RESTART_REQUESTED=1
       EXIT_REASON="plugin-never-started"
       break
@@ -2856,6 +2861,7 @@ ELAPSED=$(( $(date +%s) - START_TS ))
 if [ "$ELAPSED" -lt 30 ] && [ "$EXIT_REASON" != "gromzo-ready" ] && [ "$EXIT_REASON" != "channel-configured" ]; then
   echo "WARN: channels session exited after ${ELAPSED}s (likely config error). Check logs." >&2
   rapid_exit_log_line "$ELAPSED" "$EXIT_REASON" "$PANE_EXIT_STATUS" >> "$INSTALL_DIR/store/channels-failures.log"
+  respawn_log "start-screen: $(start_screen_save "$TMUX" "=$SESSION:" "$INSTALL_DIR" rapid-exit)"
   # c5296a52: count the RAPID-EXIT lines, not every line in the file. The same log carries
   # WARN lines from a normal startup (isolated-config notes, failed guard POSTs): on
   # 2026-09-18 the file held 2 lines, BOTH warnings and zero rapid-exits, so the first real
