@@ -11,9 +11,10 @@
 // when it is over. The probe normally answers in about 0.01 s, so a 10 s
 // silence twice in a row, a minute apart, is not load.
 //
-// Only SILENCE counts. A probe that ends with an error (no binary, a bad exit
-// code) is another fault with another remedy: it is logged, and it changes
-// nothing here.
+// A probe that ends with an error (no binary, a bad exit code, killed by the
+// system) stops the agents just the same, so it is the same case with the same
+// count. Only the advice differs: there is nothing to approve on the screen,
+// somebody has to look at it.
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,35 +28,36 @@ export type StartProbeResult = 'ok' | 'silent' | 'error'
 
 export const FIRST_PROBE_DELAY_MS = 60_000
 export const PROBE_INTERVAL_MS = 5 * 60_000
-// After a silent probe, and while a message still has to go out.
+// After a failed probe, and while a message still has to go out.
 export const RECHECK_INTERVAL_MS = 60_000
 export const PROBE_TIMEOUT_MS = 10_000
-export const SILENT_PROBES_TO_ALERT = 2
+export const FAILED_PROBES_TO_ALERT = 2
 // How long a killed probe may take to exit before it counts as stuck.
 const KILL_GRACE_MS = 5_000
 
 export interface StartWatchState {
-  // Silent probes in a row.
-  silent: number
-  // Epoch ms of the first silent probe of this case, null when there is none.
+  // Failed probes in a row, silent or ended with an error.
+  failed: number
+  // Epoch ms of the first failed probe of this case, null when there is none.
   since: number | null
   // The owner has been told about this case.
   alerted: boolean
 }
 
-export const IDLE_STATE: StartWatchState = { silent: 0, since: null, alerted: false }
+export const IDLE_STATE: StartWatchState = { failed: 0, since: null, alerted: false }
 
 // Pure: the next state, and the message that is due now, if any. The caller
-// sets `alerted` only when the message went out.
+// sets `alerted` only when the message went out. When silence and errors mix,
+// the latest one picks the advice.
 export function stepStartWatch(
   prev: StartWatchState,
   result: StartProbeResult,
   now: number,
-): { next: StartWatchState; due: 'blocked' | 'recovered' | null } {
-  if (result === 'error') return { next: prev, due: null }
+): { next: StartWatchState; due: 'blocked' | 'broken' | 'recovered' | null } {
   if (result === 'ok') return prev.alerted ? { next: prev, due: 'recovered' } : { next: IDLE_STATE, due: null }
-  const next = { ...prev, silent: prev.silent + 1, since: prev.since ?? now }
-  return { next, due: !next.alerted && next.silent >= SILENT_PROBES_TO_ALERT ? 'blocked' : null }
+  const next = { ...prev, failed: prev.failed + 1, since: prev.since ?? now }
+  if (next.alerted || next.failed < FAILED_PROBES_TO_ALERT) return { next, due: null }
+  return { next, due: result === 'silent' ? 'blocked' : 'broken' }
 }
 
 function minutesSince(since: number | null, now: number): number {
@@ -65,7 +67,12 @@ function minutesSince(since: number | null, now: number): number {
 export function blockedText(minutes: number, platform: NodeJS.Platform = process.platform): string {
   const head = `⚠️ A Claude Code nem tud elindulni a gépen, legalább ${minutes} perce. Amíg ez tart, a most induló ügynökök állnak.\n\n`
   if (platform !== 'darwin') return `${head}Mit tegyél: nézz rá a gépre, mert az ok innen nem látszik. Ha megoldódott, írok.`
-  return `${head}Mit tegyél: nézz rá a Mac képernyőjére. Lehet, hogy a Mac azt kérdezi, elindulhat-e a Claude Code. Ha ilyen kérdést látsz, és tényleg a Claude Code-ról szól, hagyd jóvá.\n\nHa nincs ilyen kérdés, más az ok, azt a gépnél kell megnézni. Ha megoldódott, írok.`
+  return `${head}Mit tegyél: nézz rá a Mac képernyőjére. Lehet, hogy a Mac azt kérdezi, elindulhat-e a Claude Code. Ha ilyen kérdést látsz, és tényleg a Claude Code-ról szól, hagyd jóvá. Ha nem vagy biztos benne, ne hagyd jóvá, és írj nekem, amint elérhető vagyok.\n\nHa nincs ilyen kérdés, más az ok, azt a gépnél kell megnézni. Ha megoldódott, írok.`
+}
+
+// "Me" in these texts is the main agent: they arrive in its own chat.
+export function brokenText(minutes: number): string {
+  return `⚠️ A Claude Code hibával leáll vagy hiányzik a gépről, legalább ${minutes} perce. Amíg ez tart, a most induló ügynökök állnak.\n\nMit tegyél: a képernyőn most nincs mit jóváhagynod. Írj nekem, hogy nézzek rá. Ha nem válaszolok, én sem futok: akkor a gépnél kell megnézni. Ha megoldódott, írok.`
 }
 
 export function recoveredText(minutes: number): string {
@@ -91,7 +98,10 @@ export function createStartProbe(
       return Promise.resolve('silent')
     }
     const bin = resolveBin()
-    if (bin == null) return Promise.resolve('error')
+    if (bin == null) {
+      logger.warn('claude start watch: there is no claude binary')
+      return Promise.resolve('error')
+    }
     return new Promise(resolve => {
       let timedOut = false
       let grace: ReturnType<typeof setTimeout> | undefined
@@ -115,8 +125,8 @@ export function createStartProbe(
         logger.warn({ err: err.message }, 'claude start watch: the probe could not be started')
         done('error')
       })
-      child.once('exit', code => {
-        if (code !== 0 && !timedOut) logger.warn({ code }, 'claude start watch: claude --version ended with an error')
+      child.once('exit', (code, signal) => {
+        if (code !== 0 && !timedOut) logger.warn({ code, signal }, 'claude start watch: claude --version ended with an error')
         done(code === 0 ? 'ok' : 'error')
       })
     })
@@ -129,7 +139,7 @@ export function createStartProbe(
 function loadState(file: string): StartWatchState {
   try {
     const d = JSON.parse(readFileSync(file, 'utf-8')) as { since?: unknown }
-    if (typeof d.since === 'number' && Number.isFinite(d.since)) return { silent: SILENT_PROBES_TO_ALERT, since: d.since, alerted: true }
+    if (typeof d.since === 'number' && Number.isFinite(d.since)) return { failed: FAILED_PROBES_TO_ALERT, since: d.since, alerted: true }
   } catch { /* no open case */ }
   return IDLE_STATE
 }
@@ -152,7 +162,7 @@ export interface StartWatchDeps {
 export function startClaudeStartWatch(deps: StartWatchDeps = {}): { stop: () => void } {
   const own = createStartProbe()
   const probe = deps.probe ?? own.probe
-  const notify = deps.notify ?? ((text: string) => notifyOwner(text, { kind: 'claude-start-blocked' }))
+  const notify = deps.notify ?? ((text: string) => notifyOwner(text, { kind: 'claude-start' }))
   const file = deps.stateFile ?? join(STORE_DIR, 'claude-start-watch.json')
   let state = loadState(file)
   let stopped = false
@@ -166,14 +176,15 @@ export function startClaudeStartWatch(deps: StartWatchDeps = {}): { stop: () => 
       const now = Date.now()
       const { next, due } = stepStartWatch(state, result, now)
       state = next
-      if (result === 'silent') logger.warn({ silent: state.silent, alerted: state.alerted }, 'claude start watch: claude --version gave no answer')
+      if (result === 'silent') logger.warn({ failed: state.failed, alerted: state.alerted }, 'claude start watch: claude --version gave no answer')
       if (due != null) {
         const minutes = minutesSince(state.since, now)
         // After a reboot the network may not be up yet: the case is marked as
         // told, or closed, only when the message went out; else the next round
         // tries again.
-        if (await notify(due === 'blocked' ? blockedText(minutes) : recoveredText(minutes))) {
-          state = due === 'blocked' ? { ...state, alerted: true } : IDLE_STATE
+        const text = { blocked: blockedText, broken: brokenText, recovered: recoveredText }[due](minutes)
+        if (await notify(text)) {
+          state = due === 'recovered' ? IDLE_STATE : { ...state, alerted: true }
           saveState(file, state)
         }
       }

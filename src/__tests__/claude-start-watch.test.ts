@@ -8,7 +8,7 @@ const owner = vi.hoisted(() => ({ notifyOwner: vi.fn(async (_text: string, _meta
 vi.mock('../notify.js', () => ({ notifyOwner: owner.notifyOwner }))
 
 import {
-  blockedText, createStartProbe, FIRST_PROBE_DELAY_MS, PROBE_INTERVAL_MS, RECHECK_INTERVAL_MS,
+  blockedText, brokenText, createStartProbe, FIRST_PROBE_DELAY_MS, PROBE_INTERVAL_MS, RECHECK_INTERVAL_MS,
   recoveredText, startClaudeStartWatch, type StartProbeResult,
 } from '../web/claude-start-watch.js'
 
@@ -121,15 +121,42 @@ describe('the messages (CLAUDESTARTWATCH1219)', () => {
     second.stop()
   })
 
-  it('a probe that ends with an error is another fault: no alert, and no all-clear either', async () => {
+  it('a claude that ends with an error: its own advice, one message, one all-clear', async () => {
     const w = start()
     answer = 'error'
+    await vi.advanceTimersByTimeAsync(FIRST_PROBE_DELAY_MS)
+    expect(sent).toEqual([])
+    await vi.advanceTimersByTimeAsync(RECHECK_INTERVAL_MS)
+    expect(sent).toEqual([brokenText(1)])
+    await vi.advanceTimersByTimeAsync(HOUR)
+    expect(sent).toHaveLength(1)
+    answer = 'ok'
+    await vi.advanceTimersByTimeAsync(HOUR)
+    expect(sent).toEqual([brokenText(1), recoveredText(62)])
+    w.stop()
+  })
+
+  it('one error is not a case', async () => {
+    const w = start()
+    answer = 'error'
+    await vi.advanceTimersByTimeAsync(FIRST_PROBE_DELAY_MS)
+    answer = 'ok'
     await vi.advanceTimersByTimeAsync(HOUR)
     expect(sent).toEqual([])
+    w.stop()
+  })
+
+  it('silence and errors in turn are one case, and the latest one picks the advice', async () => {
+    const w = start()
     answer = 'silent'
-    await vi.advanceTimersByTimeAsync(10 * MIN)
+    await vi.advanceTimersByTimeAsync(FIRST_PROBE_DELAY_MS)
     answer = 'error'
-    await vi.advanceTimersByTimeAsync(10 * MIN)
+    await vi.advanceTimersByTimeAsync(RECHECK_INTERVAL_MS)
+    expect(sent).toEqual([brokenText(1)])
+    for (const a of ['silent', 'error', 'silent'] as const) {
+      answer = a
+      await vi.advanceTimersByTimeAsync(10 * MIN)
+    }
     expect(sent).toHaveLength(1)
     w.stop()
   })
@@ -153,8 +180,17 @@ describe('the messages (CLAUDESTARTWATCH1219)', () => {
 describe('the text says what to do', () => {
   it('on a Mac it sends the owner to the screen, elsewhere it does not talk about a Mac', () => {
     expect(blockedText(3, 'darwin')).toContain('nézz rá a Mac képernyőjére')
+    expect(blockedText(3, 'darwin')).toContain('Ha nem vagy biztos benne, ne hagyd jóvá, és írj nekem, amint elérhető vagyok.')
     expect(blockedText(3, 'linux')).not.toContain('Mac')
-    for (const t of [blockedText(3, 'darwin'), blockedText(3, 'linux'), recoveredText(3)]) expect(t).not.toContain('\u2014')
+    for (const t of [blockedText(3, 'darwin'), blockedText(3, 'linux'), brokenText(3), recoveredText(3)]) expect(t).not.toContain('\u2014')
+  })
+})
+
+describe('the text for a claude that ends with an error', () => {
+  it('asks the owner to write back, not to approve anything on the screen', () => {
+    expect(brokenText(3)).toContain('Írj nekem, hogy nézzek rá.')
+    expect(brokenText(3)).toContain('nincs mit jóváhagynod')
+    expect(brokenText(3)).not.toContain('nézz rá a Mac')
   })
 })
 
@@ -184,11 +220,13 @@ describe('the probe, with real processes', () => {
   }
   const pids = () => readFileSync(join(dir, 'pids'), 'utf-8').trim().split('\n').map(Number)
 
-  it('an answer is ok; an error exit and a missing binary are errors', async () => {
+  it('an answer is ok; an error exit, a kill by the system and a missing binary are errors', async () => {
     const ok = stub('echo 1.2.3')
     expect(await createStartProbe(() => ok).probe()).toBe('ok')
     const bad = stub('exit 3')
     expect(await createStartProbe(() => bad).probe()).toBe('error')
+    const killed = stub('kill -9 $$')
+    expect(await createStartProbe(() => killed).probe()).toBe('error')
     expect(await createStartProbe(() => join(dir, 'none')).probe()).toBe('error')
     expect(await createStartProbe(() => null).probe()).toBe('error')
   })
