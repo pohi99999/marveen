@@ -4,7 +4,7 @@
 // context-guard-fresh-start-request.test.ts). Both directions are pinned: an idle
 // agent over the threshold gets its handoff request, everything else is left alone.
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -181,6 +181,25 @@ describe('starts: idle, over the threshold, after the evening task', () => {
     expect(decisions().at(-1)).toMatchObject({ day: '2026-12-22', decision: 'started' })
   })
 
+  it('the config names another agent the same day: that one has not been decided yet', async () => {
+    h.tokens = 100_000
+    await at(ENDED + 3 * MIN)
+    h.tokens = 180_000
+    configure({ ...ON, agent: 'dani' })
+    h.runs = [run({ agent: 'dani' })]
+    await at(ENDED + 4 * MIN)
+    expect(h.asked).toEqual(['dani'])
+  })
+
+  it('a second run after the slot: the newest one decides', async () => {
+    h.runs = [run(), run({ ts: ENDED + MIN, completed_at: null, outcome: null })]
+    await at(ENDED + 4 * MIN)
+    expect(decisions()).toEqual([])
+    h.runs = [run(), run({ ts: ENDED + MIN, completed_at: ENDED + 2 * MIN })]
+    await at(ENDED + 5 * MIN)
+    expect(h.asked).toEqual(['boni'])
+  })
+
   it('a late run counts too', async () => {
     const late = SLOT + 30 * MIN
     h.runs = [run({ status: 'fired_late', ts: late, completed_at: late + 20 * SEC })]
@@ -262,9 +281,24 @@ describe('does not start: the day is skipped, with the reason, and is not tried 
     expect(h.directives).toEqual([])
   })
 
-  it('a log that cannot be written: nothing starts', async () => {
+  // Readable but not writable, so the round gets as far as the write.
+  it.each([
+    ['the file is read-only', LOG, 0o444],
+    ['there is no file yet and the directory is read-only', STORE, 0o555],
+  ])('a log that cannot be written (%s): nothing starts', async (_l, path, mode) => {
+    if (path === LOG) writeFileSync(LOG, '')
+    chmodSync(path, mode)
+    try {
+      await expect(at(ENDED + 3 * MIN)).rejects.toThrow(/EACCES/)
+    } finally {
+      chmodSync(path, 0o755)
+    }
+    expect(h.asked).toEqual([])
+  })
+
+  it('a log that cannot be read: nothing starts', async () => {
     mkdirSync(LOG) // a directory in its place
-    await expect(at(ENDED + 3 * MIN)).rejects.toThrow()
+    await expect(at(ENDED + 3 * MIN)).rejects.toThrow(/EISDIR/)
     expect(h.asked).toEqual([])
   })
 })

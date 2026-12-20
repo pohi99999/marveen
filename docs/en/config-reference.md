@@ -436,7 +436,7 @@ It is off by default: without the file, or without `"enabled": true`, it does no
 { "enabled": true, "agent": "dani", "task": "evening-report", "time": "20:45", "minContextTokens": 150000 }
 ```
 
-- `agent`, `task`, `time`: after which agent's which scheduled task. The run that counts is the one at or after `time` (local time), so the runs earlier in the day do not.
+- `agent`, `task`, `time`: after which agent's which scheduled task. Only a run at or after `time` (local time) counts, the ones earlier in the day do not; if there are several, the newest.
 - `minContextTokens`: it starts only above this. A value under 10,000 counts as a broken config.
 
 It decides 3 minutes after the task ended, once a day. The day is skipped when the task did not run properly, the context is not larger than the threshold or cannot be measured, the agent has a pending message, or the agent is not idle (a running turn, background work, a usage limit). There is no second try that day. The start itself is the same as `POST /api/agents/<name>/fresh-start`: it goes through a handoff and never forces.

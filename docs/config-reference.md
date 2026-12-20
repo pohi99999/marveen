@@ -538,7 +538,7 @@ Alapból ki van kapcsolva: fájl nélkül, vagy `"enabled": true` nélkül nem c
 { "enabled": true, "agent": "dani", "task": "esti-jelentes", "time": "20:45", "minContextTokens": 150000 }
 ```
 
-- `agent`, `task`, `time`: melyik ágens melyik ütemezett feladata után. A `time` (helyi idő) utáni első futás számít, tehát a napközbeni futások nem.
+- `agent`, `task`, `time`: melyik ágens melyik ütemezett feladata után. Csak a `time` (helyi idő) utáni futás számít, a napközbeniek nem; ha több is van, a legutóbbi.
 - `minContextTokens`: csak efölött indít. 10 000 alatti érték hibás beállításnak számít.
 
 A feladat vége után 3 perccel dönt, naponta egyszer. Kihagyja a napot, ha a feladat nem futott le rendben, a kontextus nem nagyobb a küszöbnél vagy nem mérhető, van függő üzenet az ágensnek, vagy az ágens nem tétlen (futó kör, háttér-munka, használati korlát). Aznap nem próbálja újra. Maga az indítás ugyanaz, mint a `POST /api/agents/<név>/fresh-start`: átadóval indul, és soha nem kényszerít.
