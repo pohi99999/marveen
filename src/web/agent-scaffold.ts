@@ -12,7 +12,7 @@ import { channelStateDir } from '../channel-provider.js'
 import { runAgent } from '../agent.js'
 import { atomicWriteFileSync, writeMcpJsonFile } from './atomic-write.js'
 import { getEffectiveSettingValue } from '../settings-store.js'
-import { isAbsoluteHttpUrl, skillListingBudgetFraction, effortLevelFor } from '../config-registry.js'
+import { isAbsoluteHttpUrl, skillListingBudgetFraction, effortLevelFor, workerEffortLevelFor, type WorkerEffortName } from '../config-registry.js'
 import { writeGeneratedClaudeMd } from './generated-block-preserve.js'
 import { findDuplicateJsonKeys } from './json-dup-keys.js'
 import { logger } from '../logger.js'
@@ -1751,6 +1751,11 @@ export function sanitizeAgentLocalSettings(name: string, permissionMode?: string
 /** AGENT_EFFORT_LEVEL resolved for this agent; an unreadable or invalid setting counts as empty (null). */
 export function agentEffortLevel(name: string): string | null {
   try { return effortLevelFor(String(getEffectiveSettingValue('AGENT_EFFORT_LEVEL')), name) } catch { return null }
+}
+
+/** The same for a background worker, by its explicit name. */
+export function workerEffortLevel(name: WorkerEffortName): string | null {
+  try { return workerEffortLevelFor(String(getEffectiveSettingValue('AGENT_EFFORT_LEVEL')), name) } catch { return null }
 }
 
 /** Sets env.CLAUDE_CODE_EFFORT_LEVEL (measured to win over effortLevel) and keeps every other env entry as it is. */

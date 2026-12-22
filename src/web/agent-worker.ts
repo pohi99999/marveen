@@ -29,7 +29,8 @@ import { notifyChannel } from '../notify.js'
 import { ROOT_SANDBOX_ENV } from './root-sandbox-env.js'
 import { shouldRunBackgroundServices, ALLOW_SECOND_INSTANCE_SERVICES_KEY } from './hook-registration-guard.js'
 import { exactTmuxTarget } from '../tmux-target.js'
-import { injectDbWriteGate, injectEmailSendGate, pythonHookCommand, isUnsafeHookCommand, EMAIL_GATE_MATCHER, failClosedGateRun, gateHookHandler } from './agent-scaffold.js'
+import { injectDbWriteGate, injectEmailSendGate, pythonHookCommand, isUnsafeHookCommand, EMAIL_GATE_MATCHER, failClosedGateRun, gateHookHandler, setEffortEnv, workerEffortLevel } from './agent-scaffold.js'
+import type { WorkerEffortName } from '../config-registry.js'
 import { markFailClosedHandlers } from './hook-fail-closed.js'
 import { DISABLED_BUILTIN_PLUGIN_IDS } from './builtin-plugin-ids.js'
 
@@ -197,6 +198,8 @@ export interface WorkerCtx {
   readonly oauthTokenFile: string | null
   /** The install setting's name for this worker, for the refusal alert. */
   readonly oauthTokenSetting: string
+  /** This worker's name in AGENT_EFFORT_LEVEL. */
+  readonly effortName: WorkerEffortName
   readonly configDir: string
   readonly scratchDir: string
   chain: Promise<unknown>
@@ -209,6 +212,7 @@ export function makeWorkerCtx(
   modelOverride: string | null = null,
   oauthTokenFile: string | null = null,
   oauthTokenSetting: string = 'WORKER_OAUTH_TOKEN_FILE',
+  effortName: WorkerEffortName = 'worker',
 ): WorkerCtx {
   return {
     session,
@@ -216,6 +220,7 @@ export function makeWorkerCtx(
     modelOverride,
     oauthTokenFile,
     oauthTokenSetting,
+    effortName,
     configDir: join(homeDir, '.claude-config'),
     scratchDir: join(homeDir, 'scratch'),
     chain: Promise.resolve() as Promise<unknown>,
@@ -321,6 +326,7 @@ const ctxFast = makeWorkerCtx(
   WORKER_MODEL_FAST_OVERRIDE,
   WORKER_OAUTH_TOKEN_FILE_FAST,
   'WORKER_OAUTH_TOKEN_FILE_FAST',
+  'worker-fast',
 )
 
 // WORKEROAUTHFILE: the worker's own setup-token decision (pure logic and the
@@ -796,7 +802,11 @@ export function ensureWorkerCwd(ctx: WorkerCtx = ctxSlow, own: WorkerOauthTokenD
   const keptMcp = existsSync(join(homedir(), '.claude.json')) ? workerMcpServers() : {}
   const mailServers = Object.keys(keptMcp)
   writeFileSync(workerMcpConfigPath(ctx), JSON.stringify({ mcpServers: keptMcp }, null, 2) + '\n', { mode: 0o600 })
-  writeFileSync(settingsPath, JSON.stringify(withWorkerGates(withWorkerMailDeny({ ...current, enabledPlugins, skipDangerousModePermissionPrompt: true }, mailServers)), null, 2) + '\n')
+  const settings = withWorkerGates(withWorkerMailDeny({ ...current, enabledPlugins, skipDangerousModePermissionPrompt: true }, mailServers))
+  // After the strip above, so this is the only env entry, and without a setting there is none (a removed one is gone).
+  const effort = workerEffortLevel(ctx.effortName)
+  if (effort) setEffortEnv(settings, effort)
+  writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n')
 
   // Subscription auth: materialise the host login JSON as .credentials.json AND
   // clear the stale path-hashed Keychain entry that would shadow it (see the

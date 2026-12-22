@@ -166,7 +166,7 @@ describe('workerStartAllowed (WORKERHOME1: WEB_ONLY must suppress every worker s
   it('the own setup-token wiring: both workers get their own setting, the launch uses the shell-checked export', () => {
     const __dirname = dirname(fileURLToPath(import.meta.url))
     const src = readFileSync(join(__dirname, '../web/agent-worker.ts'), 'utf-8')
-    expect(src).toContain("'WORKER_OAUTH_TOKEN_FILE_FAST',\n)")
+    expect(src).toContain("'WORKER_OAUTH_TOKEN_FILE_FAST',\n  'worker-fast',\n)")
     expect(src).toMatch(/const ctxSlow = makeWorkerCtx\([\s\S]*?null,\s*WORKER_OAUTH_TOKEN_FILE,\s*\)/)
     expect(src).toContain("const oauthExport = ownToken.kind === 'own'\n    ? workerOauthTokenExport(ownToken.path)")
     expect(src).toContain('const launch =\n    oauthExport +')
