@@ -61,6 +61,8 @@ it('each worker gets its own level, and only its own', () => {
   setOverride(KEY, 'worker=medium,worker-fast=low,tablaor=high')
   expect(JSON.parse(launch('worker')).env).toEqual({ CLAUDE_CODE_EFFORT_LEVEL: 'medium' })
   expect(JSON.parse(launch('worker-fast')).env).toEqual({ CLAUDE_CODE_EFFORT_LEVEL: 'low' })
+  // the level is added to the gated settings, never written in their place
+  expect(JSON.stringify(JSON.parse(launch('worker')).hooks.PreToolUse[0])).toContain('fleet-freeze-gate.sh')
   setOverride(KEY, 'worker=medium')
   expect(JSON.parse(launch('worker-fast'))).not.toHaveProperty('env')
 })
