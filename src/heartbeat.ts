@@ -98,7 +98,7 @@ export function ensureHeartbeatWorkerHidden(): void {
   }
 }
 
-function ensureHeartbeatWorkerCwd(): void {
+export function ensureHeartbeatWorkerCwd(): void {
   try {
     if (!existsSync(HEARTBEAT_AGENT_CWD)) {
       mkdirSync(HEARTBEAT_AGENT_CWD, { recursive: true })
