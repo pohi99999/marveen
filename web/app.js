@@ -23315,12 +23315,15 @@ const TU_MODEL_PRICING = {
   // model reference this table was checked against. The value follows the rest
   // of the current Opus tier (4.6/4.7/4.8 at 5 / 25); treat it as an estimate
   // until a published rate confirms it.
+  // Opus 5.6 and Sonnet 5.6: official pricing page, read 2026-12-22 (MODELS56SELECTOR1222); cw = 5m cache write, cr = cache hit.
+  'claude-opus-5-6':     { in: 4.0,   out: 20.0,  cw: 5.00,  cr: 0.20 },
   'claude-opus-5':       { in: 5.0,   out: 25.0,  cw: 6.25,  cr: 0.50 },
   'claude-opus-4-8':     { in: 5.0,   out: 25.0,  cw: 6.25,  cr: 0.50 },
   'claude-opus-4-7':     { in: 5.0,   out: 25.0,  cw: 6.25,  cr: 0.50 },
   'claude-opus-4-6':     { in: 5.0,   out: 25.0,  cw: 6.25,  cr: 0.50 },
   // Opus 4.0 / 4.1 -- the last generation still on the old Opus pricing.
   'claude-opus-4':       { in: 15.0,  out: 75.0,  cw: 18.75, cr: 1.50 },
+  'claude-sonnet-5-6':   { in: 2.0,   out: 10.0,  cw: 2.50,  cr: 0.10 },
   // Sonnet 5.5: 2 / 10, from the official models overview (2026-09-28).
   'claude-sonnet-5-5':   { in: 2.0,   out: 10.0,  cw: 2.50,  cr: 0.20 },
   'claude-sonnet-5':     TU_SONNET5_PRICE,

@@ -227,6 +227,34 @@ describe('suggestForAgent -- reason structure (6 sections)', () => {
 // 5.5. Bumped the constant in
 // config-registry.ts; this pin now locks to the new value so the NEXT tier
 // bump fails here too, on purpose, instead of shipping silently.
+describe('MODELS56SELECTOR1222 -- a newer model of the suggested family is never advised down', () => {
+  const OPUS = 'senior architect, komplex elosztott rendszerek koordinálása, multi-agent'
+  it.each([
+    ['claude-opus-5-6[1m]', OPUS, 0],
+    ['claude-opus-5-6[1m]', 'anything', 180_000],
+    ['claude-sonnet-5-6', 'általános ágens', 0],
+    ['claude-sonnet-5-5', 'általános ágens', 0],
+    ['claude-haiku-5-5', 'edzés edző fitness', 0],
+  ] as Array<[string, string, number]>)('%s keeps its own model (%s, %i)', (model, persona, ctx) => {
+    const r = suggestForAgent('probe', model, persona, ctx)
+    expect(r.suggestedModel).toBe(model)
+    expect(r.changeAdvised).toBe(false)
+  })
+  it('an OLDER model of the family and another family are still advised to change (positive control)', () => {
+    expect(suggestForAgent('p', 'claude-opus-4-8[1m]', OPUS)).toMatchObject({ suggestedModel: DISTRIBUTION_DEFAULT_AGENT_MODEL, changeAdvised: true })
+    expect(suggestForAgent('p', 'claude-sonnet-4-6', 'általános ágens')).toMatchObject({ suggestedModel: 'claude-sonnet-5', changeAdvised: true })
+    expect(suggestForAgent('p', 'claude-sonnet-5-6', OPUS)).toMatchObject({ suggestedModel: DISTRIBUTION_DEFAULT_AGENT_MODEL, changeAdvised: true })
+    expect(suggestForAgent('p', 'claude-opus-5-6[1m]', 'általános ágens')).toMatchObject({ suggestedModel: 'claude-sonnet-5', changeAdvised: true })
+  })
+  it('a dated id is compared by its version, not by its date', () => {
+    expect(suggestForAgent('p', 'claude-haiku-4-5-20251001', 'edzés edző fitness').suggestedModel).toBe('claude-haiku-4-5')
+  })
+  it('the 5.6 price is its own, not the Opus 5 / Sonnet 5 prefix price', () => {
+    expect(suggestForAgent('p', 'claude-opus-5-6[1m]', 'általános ágens').reason).toContain('$4/M')
+    expect(suggestForAgent('p', 'claude-sonnet-5-6', OPUS).reason).toContain('$2/M')
+  })
+})
+
 describe('MODELSUGGEST807 -- top tier is the shipped distribution default', () => {
   it('the constant this suite locks to is Opus 5.5 (1M) today', () => {
     expect(DISTRIBUTION_DEFAULT_AGENT_MODEL).toBe('claude-opus-5-5[1m]')

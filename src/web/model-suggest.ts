@@ -33,8 +33,10 @@ const TOP_TIER_LABEL = humanModelLabel(TOP_TIER_MODEL)
 export type ModelId =
   | 'claude-haiku-5-5'
   | 'claude-haiku-4-5'
+  | 'claude-sonnet-5-6'
   | 'claude-sonnet-5-5'
   | 'claude-sonnet-5'
+  | 'claude-opus-5-6[1m]'
   | 'claude-opus-5-5[1m]'
   | 'claude-opus-5[1m]'
   | 'claude-opus-5'
@@ -135,6 +137,8 @@ const MODEL_COST_PER_M: Record<string, number> = {
   'claude-opus-4-8': 15,
   // Opus 5.5: 4 USD / 1M input, Zara olvasta a RENDERELT hivatalos oldalrol (2026-09-22, OPUS55SELECTOR922).
   'claude-opus-5-5': 4,
+  // Opus 5.6: 4 USD / 1M input, Sonnet 5.6: 2 USD / 1M input, official pricing page, read 2026-12-22 (MODELS56SELECTOR1222).
+  'claude-opus-5-6': 4,
   'claude-opus-5': 15,
   // Fable 5.1: a Fable 5 arat vettem at, mert a 5.1-re NINCS mert listaarunk.
   // FELTETELEZES, nem meres -- ha valaki merte, irja felul es vegye ki ezt a sort.
@@ -144,6 +148,7 @@ const MODEL_COST_PER_M: Record<string, number> = {
   'claude-fable-5': 15,
   // Sonnet 5.5: 2 USD / 1M input, a hivatalos models/overview oldalrol olvasva (2026-09-28, SONNET55SELECTOR928).
   'claude-sonnet-5-5': 2,
+  'claude-sonnet-5-6': 2,
   'claude-sonnet-5': 3,
   'claude-sonnet-4-6': 3,
   // Haiku 5.5: 0.10 USD / 1M input for prompts up to 100k tokens (0.50 above), from the official
@@ -172,6 +177,26 @@ function modelCostPerM(model: string): number {
 
 function normalize(m: string): string {
   return m.replace(/\[.*\]$/, '').trim()
+}
+
+/** 'claude-opus-5-6[1m]' -> { family: 'opus', version: [5, 6] }; null for an id that is not a Claude family id. */
+function claudeTier(model: string): { family: string; version: [number, number] } | null {
+  const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(normalize(model))
+  return m ? { family: m[1], version: [Number(m[2]), Number(m[3] ?? 0)] } : null
+}
+
+/**
+ * The tier rules below name a FAMILY choice, but each carries one concrete id, and those ids lag behind the picker
+ * after every release (MODELSUGGEST807, MODELSUGGEST923, and again with 5.6: agents on claude-opus-5-6[1m] were told
+ * to move to claude-opus-5-5[1m], measured 2026-12-22). When the agent already runs a NEWER model of the suggested
+ * family, its own model is the suggestion: a downgrade within a family is never advice.
+ */
+function keepNewerInFamily(currentModel: ModelId, suggestedModel: ModelId): ModelId {
+  const cur = claudeTier(currentModel)
+  const sug = claudeTier(suggestedModel)
+  if (!cur || !sug || cur.family !== sug.family) return suggestedModel
+  const newer = cur.version[0] - sug.version[0] || cur.version[1] - sug.version[1]
+  return newer > 0 ? currentModel : suggestedModel
 }
 
 function buildReason(
@@ -369,7 +394,7 @@ export function suggestForAgent(
   // Context-window override takes priority over everything
   const contextOverride = contextTokens > 150_000
   if (contextOverride) {
-    const suggestedModel = TOP_TIER_MODEL
+    const suggestedModel = keepNewerInFamily(currentModel, TOP_TIER_MODEL)
     const changeAdvised = normalize(suggestedModel) !== normalize(currentModel)
     return {
       agent: agentName,
@@ -399,6 +424,7 @@ export function suggestForAgent(
   if (totalOpus >= 2) suggestedModel = TOP_TIER_MODEL
   else if (totalHaiku >= 2 && totalOpus === 0) suggestedModel = 'claude-haiku-4-5'
   else suggestedModel = 'claude-sonnet-5'
+  suggestedModel = keepNewerInFamily(currentModel, suggestedModel)
 
   const changeAdvised = normalize(suggestedModel) !== normalize(currentModel)
 

@@ -53,6 +53,15 @@ describe('DEFAULT_AGENT_MODEL', () => {
   it('validates against the value set', () => {
     const def = getSettingDefinition('DEFAULT_AGENT_MODEL')!
     expect(validateSettingValue(def, 'claude-opus-5')).toEqual({ ok: true, value: 'claude-opus-5' })
+    // MODELS56SELECTOR1222: the 5.6 tier is accepted for both pickers, the 5.5 values stay accepted
+    for (const key of ['DEFAULT_AGENT_MODEL', 'MARVEEN_WORKER_MODEL_FAST']) {
+      const d = getSettingDefinition(key)!
+      for (const id of ['claude-opus-5-6[1m]', 'claude-sonnet-5-6', 'claude-opus-5-5[1m]', 'claude-sonnet-5-5']) {
+        expect(validateSettingValue(d, id), `${key}=${id}`).toEqual({ ok: true, value: id })
+      }
+      // only the 1M variant of Opus 5.6 is offered, like Opus 5.5
+      expect(validateSettingValue(d, 'claude-opus-5-6').ok, key).toBe(false)
+    }
     expect(validateSettingValue(def, 'gpt-4').ok).toBe(false)
   })
 
