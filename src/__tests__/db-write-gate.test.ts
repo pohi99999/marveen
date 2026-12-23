@@ -256,13 +256,17 @@ describe('3. this install\'s gate wiring and autonomy levels', () => {
     // PR #2983 (Dani B2/B4): the outgoing-mail signature (a file under the folder) and the calendar invite allowlist
     'store/email-signature/signature.html', 'store/calendar-invite-allowlist.json',
     // GSHAREDFOLDERGATE1219: the Drive folders a file may be placed in without an approval
-    'store/drive-allowed-folders.json', 'store/drive-upload-sources.json']
+    'store/drive-allowed-folders.json', 'store/drive-upload-sources.json',
+    // FORK (CALOWNCHANGE1223): the events the calendar server showed as the owner's own and without guests
+    'store/calendar-seen.jsonl']
   it('the protected list is the decided one', () => {
     expect(PROTECTED_INSTALL_PATHS.map((t: { rel?: string, home?: string }) => t.rel ?? `~/${t.home}`)).toEqual(['.claude/settings.json',
       '.claude/settings.local.json', 'scripts/hooks', 'scripts/self-pace-gate.mjs', 'store/autonomy-config.json',
       'store/agent-sender-role-gates.json', 'store/agent-engine-boundary.json', 'store/config-overrides.json', 'store/.owner-slack-target', 'store/.net-target-hosts.json', 'store/.extra-hooks-digest.json', 'store/custom-providers.json', 'store/context-guard.json', 'store/.dashboard-totp.json', 'store/.inbound-sig-key', 'store/.slack-config-rescue.json', 'store/.dashboard-node', 'store/.platform', 'store/.gate-run-v2', 'store/.gate-crash-failopen', 'store/.hook-python', 'store/bash-sandbox', 'store/code-mode', 'store/board-access.json', 'store/colleague-accounts.json', 'store/colleague-vault-keys.json', 'store/email-signature', 'store/calendar-invite-allowlist.json', 'store/drive-allowed-folders.json', 'store/drive-upload-sources.json',
       // GHCOMMENTMALWARE1220: the download-exec-gate's ledger and the owner's download list
       'store/download-ledger.jsonl', 'store/download-allowed.json',
+      // FORK (CALOWNCHANGE1223)
+      'store/calendar-seen.jsonl',
       '.git/config', '.git/packed-refs', '.git/refs/remotes', '.git/hooks', '~/.gitconfig', '~/git/config',
       // ENVRELAXGATE1104 (Samu 67797): every agent's own Claude settings, one-segment patterns
       'agents/*/.claude/settings.json', 'agents/*/.claude/settings.local.json', 'agents/*/.claude-config/settings.json',

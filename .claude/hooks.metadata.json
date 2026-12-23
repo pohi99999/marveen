@@ -143,6 +143,14 @@
       },
       {
         "index": 4,
+        "id": "post-tool-use/calendar_seen",
+        "hook": "calendar_seen",
+        "gate": false,
+        "purpose": "FORK (CALOWNCHANGE1223): the owner's own events without guests, as the calendar server showed them.",
+        "fingerprint": "2fd3d18361a81a1c2ba9a8dc6fe4ca9c55fb6d3319f03c0de88621795607ce3e"
+      },
+      {
+        "index": 5,
         "id": "post-tool-use/browser-content-notice",
         "hook": "browser-content-notice",
         "gate": false,
@@ -150,7 +158,7 @@
         "fingerprint": "c1811ae4209812c253db0e16ea46ac5ebf6f795c596f850c1c7518fcdc85393d"
       },
       {
-        "index": 5,
+        "index": 6,
         "id": "post-tool-use/slack_progress_reply_clear",
         "hook": "slack_progress_reply_clear",
         "gate": false,
@@ -158,7 +166,7 @@
         "fingerprint": "b9923c7d15679fb40e63cf5647313ce4ed8585bbe052a134dad122a714c52ad4"
       },
       {
-        "index": 6,
+        "index": 7,
         "id": "post-tool-use/skill-usage-capture",
         "hook": "skill-usage-capture",
         "gate": false,
@@ -166,7 +174,7 @@
         "fingerprint": "43cdce9efa393106fecba1c91a85ba24ca600bb43317245aadec143d0a31ff16"
       },
       {
-        "index": 7,
+        "index": 8,
         "id": "post-tool-use/memory-frontmatter-bash-gate",
         "hook": "memory-frontmatter-bash-gate",
         "gate": true,

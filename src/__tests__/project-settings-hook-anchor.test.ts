@@ -72,6 +72,8 @@ const EXPECTED: Record<string, string[]> = {
     'persona-change-notify.py',
     // MARVEENGAPS1020 (c): WebSearch and WebFetch results reach the main agent
     // framed as untrusted content (an allowlisted host's text is still external).
+    // FORK (CALOWNCHANGE1223): which event the server showed as the owner's own and without guests
+    'calendar_seen.py @ ^mcp__[A-Za-z0-9_-]+__get_event$',
     'browser-content-notice.py @ WebSearch|WebFetch|^Read$|mcp__(gmail|gmail-v2|google-calendar|google-drive|playwright|stripe|claude_ai_Gmail|claude_ai_Google_Calendar|claude_ai_Google_Drive|claude_ai_Claude_Docs|Claude_Browser|claude-in-chrome|google-workspace)__.*',
   ],
   // A failed tool call fires PostToolUseFailure, never PostToolUse

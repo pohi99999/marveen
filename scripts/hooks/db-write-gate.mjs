@@ -345,6 +345,9 @@ export const PROTECTED_INSTALL_PATHS = [
   // emptied ledger lets a downloaded file run) and the owner's list of extra GitHub owners and packages (owner-written).
   { rel: 'store/download-ledger.jsonl' },
   { rel: 'store/download-allowed.json' },
+  // FORK (CALOWNCHANGE1223): which event the calendar server showed as the owner's own and without guests, written by
+  // the calendar_seen.py hook only: a line lets the main session change that event without the owner's approval.
+  { rel: 'store/calendar-seen.jsonl' },
   // The main checkout's git wiring (Samu 56299 2, Dani 56284): its remote, its remote-tracking refs and its hooks. A
   // worktree shares them, so a ref or a URL changed from a worktree is changed for the install's pull as well.
   { rel: '.git/config' },
@@ -5653,6 +5656,14 @@ function readingsOf(src, spans, loose = false) {
   return readings
 }
 
+// FORK (CALOWNCHANGE1223): the calendar_seen.py hook run or imported by hand would write its ledger line from a made-up
+// server answer. Only the harness runs it; reading the file (cat, grep, git) passes.
+const CALENDAR_SEEN_RUN_RX = /(?:^|[\s;&|(`'"/])(?:python[\d.]*|pypy[\d.]*|uv|uvx|env|exec|nohup|xargs|ba?sh|zsh|sh|node|ruby|perl|osascript)\b[^;|&\n]*calendar_seen/
+const CALENDAR_SEEN_IMPORT_RX = /\bimport\s+calendar_seen\b|\bfrom\s+calendar_seen\b|(?:import_module|__import__|run_path|run_module|spec_from_file_location)\s*\([^)]*calendar_seen/
+export function calendarSeenRun(command) {
+  return CALENDAR_SEEN_RUN_RX.test(command) || CALENDAR_SEEN_IMPORT_RX.test(command)
+}
+
 function decide(toolName, toolInput, opts = {}, depth = 0, reading = false) {
   const name = String(toolName ?? '')
   if (/^mcp__/i.test(name)) return mcpDecision(name, toolInput, opts) ?? { deny: false }
@@ -5685,6 +5696,7 @@ function decide(toolName, toolInput, opts = {}, depth = 0, reading = false) {
     if (subOnly() && claudePluginWrite(command)) return { deny: true, reason: 'subagent-file' }
     if (subOnly() && keychainLoginWrite(command)) return { deny: true, reason: 'subagent-keychain' }
     if (dashboardUserWrite(command)) return { deny: true, reason: 'dashboard-user' }
+    if (calendarSeenRun(command)) return { deny: true, reason: 'install-file' }
     if (scheduleSurfaceDeny(command, { surface: 'security', projectRoot: opts.root ?? INSTALL_ROOT })) return { deny: true, reason: 'db' }
     scriptDetail = null
     // VARDEFDB1121: a variable that is definitely a literal here is read as that literal (W=/abs; git -C $W)

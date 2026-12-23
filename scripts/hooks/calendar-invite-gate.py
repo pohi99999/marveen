@@ -26,7 +26,11 @@ carrying only the plain event keys of EXEMPT_KEYS (no account alias, visibility,
 guest flags or eventType: an outOfOffice/focusTime event auto-declines other
 people's invites), from the main session only (its marker and the install-root
 cwd, as for level 3), which only writes the owner's own calendar; a shared
-calendar's readers would see it. A sub-agent's plain event follows the level
+calendar's readers would see it. FORK (CALOWNCHANGE1223, the owner's decision of
+2026-12-23): the claude.ai connector's create_event may also carry FORK_CREATE_KEYS,
+and the main session may change an existing event without an approval when
+own_change_refusal finds nothing against it (calendar_seen.py says how the
+server's own answer proves that the event has no guests). A sub-agent's plain event follows the level
 (GCALSUBNOATT1219). With several cocal accounts "primary" is the
 FIRST account's primary calendar (cocal 2.8.1 build/index.js:2163-2168).
 
@@ -340,6 +344,13 @@ ATTENDEE_KEYS = ("attendees", "attendeeEmails")
 EXEMPT_KEYS = frozenset(ATTENDEE_KEYS) | {"summary", "description", "location", "start", "end", "startTime",
                                            "endTime", "timeZone", "colorId", "reminders", "transparency",
                                            "calendarId"}
+# FORK (CALOWNCHANGE1223): all-day, reminders, free/busy and the notification level of the claude.ai connector's
+# create_event. With no guest on the event none of them reaches anybody else.
+FORK_CREATE_KEYS = frozenset({"allDay", "overrideReminders", "availability", "notificationLevel"})
+# The only keys an approval-free change may carry. Not here: guests, guest permissions, visibility, attachments, a Meet
+# link, recurrence.
+FORK_CHANGE_KEYS = frozenset({"eventId", "calendarId", "summary", "description", "location", "startTime", "endTime",
+                              "timeZone", "allDay", "overrideReminders", "availability", "colorId", "notificationLevel"})
 # Notification default of EVERY write op, from the schema the server really parses, shown when
 # the call omits the field; None = no default there (or no notification field). The test requires
 # one entry per WRITE_TOOLS op. Sources: google-drive MCP tool schemas (sendUpdates "default:
@@ -813,6 +824,31 @@ def main_session_refusal(payload):
     return None
 
 
+def own_change_refusal(payload, ti):
+    """None when the main session may change this event without an approval (CALOWNCHANGE1223), else why not: only
+    FORK_CHANGE_KEYS, the primary calendar, no notification, and an event the calendar server has just shown as the
+    owner's own, single and without guests. Any doubt is a refusal."""
+    refusal = main_session_refusal(payload)
+    if refusal is not None:
+        return refusal
+    extra = sorted(set(ti) - FORK_CHANGE_KEYS)
+    if extra:
+        return f"a hivas mas mezot is allit ({_show(extra[:3])})"
+    if ti.get("calendarId", "primary") != "primary":
+        return "nem az elsodleges naptar"
+    event_id = ti.get("eventId")
+    if not isinstance(event_id, str) or not event_id:
+        return "nincs esemenyazonosito"
+    if ti.get("notificationLevel") != "NONE":
+        return "az ertesites nincs kikapcsolva (notificationLevel: NONE kell)"
+    sys.path.append(_HERE)
+    try:
+        import calendar_seen
+        return calendar_seen.seen_refusal(payload, event_id)
+    except Exception as exc:  # noqa: BLE001 -- no helper, no free change
+        return f"a feljegyzes nem ellenorizheto ({type(exc).__name__})"
+
+
 def level3_refusal(payload, ti):
     """None when level 3 may let this calendar call through, else why it falls back to level 2."""
     refusal = main_session_refusal(payload)
@@ -906,7 +942,8 @@ def main():
     if bad_keys:
         deny(f"{tool}: a tool_input kulcsa nem [A-Za-z0-9_] ({_show(bad_keys[:3])}) -- "
              "egy ilyen kulcs hamis sort irhatna a gazda-osszefoglaloba, fail-closed.")
-    if (suffix in CREATE_TOOLS and set(tool_input) <= EXEMPT_KEYS  # no account, visibility, eventType...
+    exempt = EXEMPT_KEYS | FORK_CREATE_KEYS if op == "calendar.create_event" else EXEMPT_KEYS
+    if (suffix in CREATE_TOOLS and set(tool_input) <= exempt  # no account, visibility, eventType...
             and all(_empty(tool_input.get(k)) for k in ATTENDEE_KEYS)
             and tool_input.get("calendarId", "primary") == "primary"
             and main_session_refusal(payload) is None):
@@ -915,12 +952,20 @@ def main():
         # Marveen 105103): a sub-agent's test event landed in the owner's calendar unasked on 2026-12-19.
         sys.exit(0)
 
-    level_note = None
+    level_note = own_note = None
     if category == CAL:  # permission_change never follows a level: always the approval below
         level, level_note = read_calendar_level()
         if level == 1:
             deny(f"{tool} ({category}): a calendar_invite autonomia-szintje 1 (csak jelez), a hivas nem mehet. "
                  "Jelezd a fo ugynoknek, mit akartal kuldeni.")
+        if op == "calendar.update_event":
+            own_note = own_change_refusal(payload, tool_input)
+            if own_note is None:
+                msg = ("calendar-invite-gate: sajat, resztvevo nelkuli esemeny modositasa a fo sessionbol, "
+                       "ertesites nelkul: jovahagyas nem kell.")
+                print(json.dumps({"systemMessage": msg, "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse", "additionalContext": msg}}))
+                sys.exit(0)
         if level == 3:
             # Only a new event: a change, a deletion or a reply also notifies the event's existing guests,
             # whom the call does not name, so neither the limit nor the log row would count them.
@@ -956,6 +1001,9 @@ def main():
     }
     deny(f"{tool} ({category}): {reasons[verdict]}\n"
          + (f"Szint: {level_note}\n" if level_note else "")
+         + (f"Jovahagyas nelkul azert nem mehet, mert {own_note}. Sajat, resztvevo nelkuli esemenynel a fo session "
+            "elobb olvassa be az esemenyt (get_event), es a modositast notificationLevel: NONE ertekkel kuldje.\n"
+            if own_note else "")
          + f"Horgony (sha256 a kanonikus {{op, input}} JSON-ra): {anchor}\n"
          f"Gazda-osszefoglalo (a leirasba SZO SZERINT, valtoztatas nelkul):\n{block}\n"
          f"Kanonikus JSON (a payload-fajlba pontosan ez):\n{canon}\n"

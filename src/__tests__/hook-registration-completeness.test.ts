@@ -138,6 +138,9 @@ function registrationCorpus(): string {
 // every agent. Keep every reason concrete and sourced (docstring, docs, PR):
 // a "misc" entry here would re-open exactly the blind spot this split closes.
 const CHECKOUT_ONLY: Record<string, string> = {
+  // FORK (CALOWNCHANGE1223)
+  'calendar_seen.py':
+    'main session only by the owner\'s decision: a sub-agent\'s calendar change always asks, so a record of what it read would open nothing',
   // email-approval-gate.py REMOVED (f2ccb0bb): the owner-approved per-agent send
   // exception now binds this gate into a sub-agent's own settings (the scaffold
   // seeds it when a grant is enabled), so it is on a seeding surface and this
