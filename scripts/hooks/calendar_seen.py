@@ -10,18 +10,16 @@ guests. The server's answer to a get_event does show it. Two parts:
    counts, also one that names the calendar another way: only the newest line speaks, and it says "plain" only for a
    read of the primary calendar.
 2. The gate imports `seen_refusal`. A line alone opens nothing: the same call and the server's answer must stand in the
-   session's own transcript too, not older than SEEN_WINDOW_S, and are judged again from there. A line written by hand
-   has no such answer behind it.
+   session's own transcript too, not older than SEEN_WINDOW_S, and are judged again from there.
 3. One read is good for one change (`forget`): before any calendar write that names the event may run, with the owner's
    approval or without, its lines are deleted, because the write may add guests. The transcript says the same on its
    own: any other call or answer that names the event after the read, whatever the tool, asks for a new read. So does
-   a call that was running while the read was: an answer that a shell command writes into the transcript always stands
-   inside that command's own call.
+   a call that was running while the read was.
 
 Anything missing, unreadable or unknown is a refusal, and the gate asks the owner. This hook never blocks a call.
-Stated limit: both files belong to the user the agent runs as, so this is a text-level brake like the other gates. A
-process left running in the background can still write both files between two calls. Guests the owner adds elsewhere
-within the ten minutes are not seen either.
+Stated limit: this protects against a mistake (an old read, an event with guests, a series), not against deliberate
+forgery. Both files belong to the user the agent runs as, so a command, also one in the foreground, can write both.
+Guests the owner adds elsewhere within the ten minutes are not seen either.
 """
 import datetime
 import fcntl

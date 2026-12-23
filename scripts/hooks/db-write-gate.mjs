@@ -5674,7 +5674,7 @@ const CALENDAR_SEEN_GLOB_RX = /(?:^|[\s;&|(`'"/])(?:python[\d.]*|pypy[\d.]*|uv|e
 // A session's transcript, where calendar-invite-gate.py looks for the calendar server's own answer: only the harness
 // writes it. The forms that write a file by name are denied, in the command and with its variables filled in. Reading
 // stays free, also from an interpreter (21 days: 67 of our commands read a transcript that way), so an interpreter that
-// writes one is a stated limit here; the gate itself then finds the answer inside that command's own call.
+// writes one is a stated limit: this stops the plain forms, not deliberate forgery.
 const TRANSCRIPT = String.raw`[^\s;|&<>()]*\.claude(?:-config)?/projects/[^\s;|&<>()/]+/[^\s;|&<>()/]*(?:\.jsonl|\*)`
 const TRANSCRIPT_WRITE_RX = new RegExp([
   String.raw`>\|?\s*${TRANSCRIPT}`, String.raw`\b(?:tee|truncate|unlink|rm)\b[^;|&\n]*\s${TRANSCRIPT}`,
