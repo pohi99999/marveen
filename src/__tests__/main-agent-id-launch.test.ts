@@ -163,6 +163,8 @@ describe('the name has no other reader, and the main session still does not set 
     'src/web/channel-monitor.ts', 'src/web/agent-engine.ts', 'src/web/agent-worker.ts',
     // the gate that will compare it with the main agent id (GCALAUTONOMY1219)
     'scripts/hooks/calendar-invite-gate.py',
+    // FORK (CALOWNCHANGE1223): the gate's own recorder, which writes nothing outside the main session
+    'scripts/hooks/calendar_seen.py',
   ])
 
   it('only the launchers and the gate name it in src/ and scripts/ (the vault client, vault-resolve and the header helper do not)', () => {
