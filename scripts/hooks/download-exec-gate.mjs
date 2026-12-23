@@ -124,6 +124,11 @@ export const OWN_OWNERS = Object.freeze(['szotasz'])
 // found, always on the list (no agent writes download-allowed.json, and the owner approves in Gromzo only).
 export const OWNER_NPM = Object.freeze(['netlify-cli', '@openai/codex'])
 export const OWNER_PIP = Object.freeze(['mcp'])
+// FORK: this install's owner's decision (2026-12-23, card 9dae2181), under the same rules as a listed name. Kept apart
+// from the upstream lists above, so that a later upstream change to them merges cleanly.
+export const FORK_OWNERS = Object.freeze(['pohi99999'])
+export const FORK_NPM = Object.freeze(['vercel'])
+export const FORK_PIP = Object.freeze(['pymupdf', 'pypdf', 'python-docx', 'openpyxl'])
 const TAG = 'download-exec-gate (GHCOMMENTMALWARE1220)'
 const MAX_TEXTS = 200
 const MAX_DEPTH = 8
@@ -175,7 +180,7 @@ export function readAllowed(file = ALLOWED_FILE) {
   let j = {}
   try { j = JSON.parse(readFileSync(file, 'utf8')) } catch { /* missing or broken: nothing extra */ }
   const list = (k) => (Array.isArray(j?.[k]) ? j[k].filter((x) => typeof x === 'string').map(lc) : [])
-  return { owners: new Set([...OWN_OWNERS, ...list('owners')]), npm: new Set([...OWNER_NPM, ...list('npm')]), pip: new Set([...OWNER_PIP, ...list('pip')]) }
+  return { owners: new Set([...OWN_OWNERS, ...FORK_OWNERS, ...list('owners')]), npm: new Set([...OWNER_NPM, ...FORK_NPM, ...list('npm')]), pip: new Set([...OWNER_PIP, ...FORK_PIP, ...list('pip')]) }
 }
 
 // ---------------------------------------------------------------------------------------------------------------

