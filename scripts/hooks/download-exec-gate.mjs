@@ -487,6 +487,48 @@ function denoRemote(args, npmOk) {
   return null
 }
 
+// FORK (DLFORKSHAPE1223): the owner's names (FORK_NPM, FORK_PIP) pass only in a plain call: every option of the call
+// must stand here as written, and anything else is denied.
+const FORK_NPM_OPTIONS = new Set(['-y', '--yes', '-g', '--global', '-D', '--save-dev', '-S', '--save', '--no-save', '-E', '--save-exact',
+  '-q', '--quiet', '-s', '--silent', '--no-audit', '--no-fund', '--no-progress', '--no-install', '--no', '--'])
+const FORK_NPM_PACKAGE_OPTIONS = new Set(['-p', '--package']) // their value is judged as a package name
+const FORK_PIP_OPTIONS = new Set(['-q', '-qq', '--quiet', '-v', '--verbose', '-U', '--upgrade', '--user', '--break-system-packages', '--no-input',
+  '--disable-pip-version-check', '--no-cache-dir', '--no-deps', '--force-reinstall'])
+const FORK_PIP_PATH_OPTIONS = new Set(['-t', '--target']) // where it is written, not where it comes from
+const FORK_UV_OPTIONS = new Set(['-q', '--quiet', '--offline', '--no-project', '--isolated', '--no-cache', '-U', '--upgrade'])
+const FORK_UV_PATH_OPTIONS = new Set(['-p', '--python', '-t', '--target'])
+const FORK_UV_PACKAGE_OPTIONS = new Set(['-w', '--with', '--from'])
+const FORK_VERBS = new Set(['install', 'i', 'in', 'add', 'a', 'exec', 'x', 'dlx', 'run', 'pip', 'tool', 'global', 'inject', 'upgrade'])
+const FORK_VERB_TOOLS = /^(?:npm|pnpm|yarn|bun|uv|pipx|pip[0-9.]*)$/
+/** Every option is a known harmless one, written in full; an option with a value has it as the next word or after `=`. */
+export function plainOptions(args, alone, valued) {
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k]
+    if (!a.startsWith('-') || alone.has(a)) continue
+    const m = /^(--[a-z-]+)=(.+)$/.exec(a)
+    if (m && valued.has(m[1])) { if (m[2].startsWith('-')) return false; continue }
+    if (!valued.has(a) || args[k + 1] === undefined || args[k + 1].startsWith('-')) return false
+    k++
+  }
+  return true
+}
+// A config file near the call that says anything about a source, a proxy or a certificate; a login line of the default
+// registry is no source.
+const FORK_CONFIG_LINE = /registry|proxy|\bca\b|cafile|ssl|index|find-links|trusted|cert|sources|\burl\b|override|constraint/i
+function forkConfigSteers(files) {
+  for (const f of files) {
+    let text
+    try { text = readFileSync(f, 'utf8') } catch (e) { if (['ENOENT', 'ENOTDIR'].includes(e?.code)) continue; return true }
+    let lines = text.split(/\r?\n/)
+    if (basename(f) === 'pyproject.toml') { // only uv's own tables count, up to the next foreign table
+      let on = false
+      lines = lines.filter((l) => { if (/^\s*\[/.test(l)) on = /^\s*\[+\s*["']?tool["']?\s*\.\s*["']?uv\b/.test(l); return on || /^\s*tool\s*\.\s*uv\b/.test(l) })
+    }
+    if (lines.some((l) => !/^\s*[#;]/.test(l) && !/^\s*\/\/registry\.npmjs\.org\/:_authToken\s*=/.test(l) && FORK_CONFIG_LINE.test(l))) return true
+  }
+  return false
+}
+
 // -> the package spec (d) denies, or null. ctx: { configWrite: the command writes a package-manager config,
 // home }; the steering checks run only when a name passes because it is on the owner's list.
 export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
@@ -495,8 +537,31 @@ export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
     || ctx.configWrite || ctx.envSteered || configFileSteers(npmConfigFiles(cwds, home), NPM_CONFIG_LINE) !== null
   const pipSteered = () => args.some((a) => PIP_STEER_ARG.test(a)) || env.some((w) => PIP_STEER_ENV.test(w) || PROXY_ENV.test(w))
     || ctx.configWrite || ctx.envSteered || configFileSteers(pipConfigFiles(cwds, home), PIP_CONFIG_LINE) !== null
-  const npmOk = (s) => isLocalSpec(s) || (allowed.npm.has(pkgName(s)) && plainNpmSpec(s) && !npmSteered())
-  const pipOk = (s) => isLocalSpec(s) || (allowed.pip.has(pkgName(s)) && plainPipSpec(s) && !pipSteered())
+  // `ownArgs`: the options that belong to the tool, not to the command it runs; each branch below narrows them
+  let ownArgs = args
+  const forkNpmPlain = () => !ctx.unknownCwd && plainOptions(ownArgs, FORK_NPM_OPTIONS, FORK_NPM_PACKAGE_OPTIONS) && !forkConfigSteers(npmConfigFiles(cwds, home))
+  const forkPipPlain = () => {
+    if (ctx.unknownCwd) return false
+    const uv = cmd === 'uv' || cmd === 'uvx'
+    if (!(uv ? plainOptions(ownArgs, FORK_UV_OPTIONS, new Set([...FORK_UV_PATH_OPTIONS, ...FORK_UV_PACKAGE_OPTIONS]))
+      : plainOptions(ownArgs, FORK_PIP_OPTIONS, FORK_PIP_PATH_OPTIONS))) return false
+    // a pip or python named by its path reads the pip.conf of its own environment as well
+    if (ctx.programs === null) return false // the path cannot be read
+    const venv = (ctx.programs ?? []).map((f) => join(dirname(dirname(f)), 'pip.conf'))
+    return !forkConfigSteers([...pipConfigFiles(cwds, home), ...venv, ...(uv ? ancestors(cwds).map((d) => join(d, 'pyproject.toml')) : [])])
+  }
+  const npmOk = (s) => isLocalSpec(s) || (allowed.npm.has(pkgName(s)) && plainNpmSpec(s) && !npmSteered() && (!FORK_NPM.includes(pkgName(s)) || forkNpmPlain()))
+  const pipOk = (s) => isLocalSpec(s) || (allowed.pip.has(pkgName(s)) && plainPipSpec(s) && !pipSteered() && (!FORK_PIP.includes(pkgName(s)) || forkPipPlain()))
+  // The options before the subcommand must be known ones too.
+  const forkName = (a) => a.replace(/^--(?:with|from|package)=/, '').split(',').map(pkgName).find((n) => FORK_NPM.includes(n) || FORK_PIP.includes(n))
+  const hidden = (list) => {
+    const at = list.findIndex((a) => FORK_VERBS.has(a))
+    if (at === -1 || list.slice(0, at).every((a) => FORK_NPM_OPTIONS.has(a) || FORK_PIP_OPTIONS.has(a) || FORK_UV_OPTIONS.has(a))) return null
+    return list.slice(at + 1).find(forkName) ?? null
+  }
+  const pyPip = /^python[0-9.]*$/.test(cmd) ? args.findIndex((a, k) => args[k - 1] === '-m' && isPip(a)) : -1
+  const underHidden = FORK_VERB_TOOLS.test(cmd) ? hidden(args) : pyPip !== -1 ? hidden(args.slice(pyPip + 1)) : null
+  if (underHidden) return underHidden
   const isNpmish = ['npx', 'bunx', 'pnpx', 'npm', 'pnpm', 'yarn', 'bun'].includes(cmd)
   // `python3 -mpip` is `python3 -m pip` (Samu B6)
   if (/^python[0-9.]*$/.test(cmd)) args = args.flatMap((a) => (/^-m[a-z]/.test(a) ? ['-m', a.slice(2)] : [a]))
@@ -528,6 +593,9 @@ export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
     // npx's own options stand before the command; everything after it belongs to the command (`npx tsc -p x.json`)
     const at = execArgs.findIndex((a, k) => !a.startsWith('-') && !NPM_VALUE.has(execArgs[k - 1]))
     const own = at === -1 ? execArgs : execArgs.slice(0, at)
+    // `npm exec <pkg>` reads its own options after the name too, up to a `--`; npx, bunx and the dlx forms do not
+    const stop = args.indexOf('--')
+    ownArgs = cmd === 'npm' ? (stop === -1 ? args : args.slice(0, stop)) : [...args.slice(0, args.length - execArgs.length), ...own]
     if (own.includes('--no-install') || own.includes('--no')) return null
     const pkgs = []
     for (let k = 0; k < own.length; k++) {
@@ -558,6 +626,7 @@ export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
     if (m !== -1 && isPip(args[m + 1] ?? '')) pipArgs = args.slice(m + 2)
   } else if (cmd === 'uv' && args[0] === 'pip') pipArgs = args.slice(1)
   if (pipArgs) {
+    ownArgs = pipArgs
     const pos = positionals(pipArgs, PIP_VALUE)
     if (pos[0] !== 'install') return null
     // Samu B6/B7: a requirements or constraints file from a URL, an editable install from a VCS or URL, and any
@@ -579,6 +648,9 @@ export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
   }
   // `uv add <pkg>` adds a new dependency; `uv run --with <pkg>` installs one for the run (Samu B6)
   if (cmd === 'uv' && (args[0] === 'add' || args[0] === 'run')) {
+    const script = args.findIndex((a, k) => k > 0 && !a.startsWith('-') && !TOOL_VALUE.has(args[k - 1]))
+    ownArgs = args[0] === 'run' && script !== -1 ? args.slice(1, script) : args.slice(1)
+    if (args.some(forkName) && !forkPipPlain()) return args.find(forkName)
     const pkgs = []
     for (let k = 1; k < args.length; k++) {
       const m = /^(--with|-w|--with-editable|--with-requirements)(?:=(.*))?$/.exec(args[k])
@@ -600,6 +672,7 @@ export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
     const at = toolArgs.findIndex((a, k) => k > 0 && !a.startsWith('-') && !TOOL_VALUE.has(toolArgs[k - 1]))
     const own = at === -1 ? toolArgs.slice(1) : toolArgs.slice(1, at)
     if (!['install', 'run', 'inject', 'upgrade'].includes(toolArgs[0])) return null
+    ownArgs = toolArgs[0] === 'run' ? own : toolArgs.slice(1)
     const pkgs = []
     for (let k = 0; k < own.length; k++) {
       const m = /^(--with|-w|--from|--spec|--with-editable)(?:=(.*))?$/.exec(own[k])
@@ -1805,7 +1878,8 @@ function decideOnce(command, cwd, opts, readVarCmd, info) {
     const isRun = runsHere(p)
     // (d) a package that is not a locked dependency, also one a wrapper starts (xargs, find -exec, corepack)
     for (const q of [p, ...innerCommands(p)]) {
-      const pkg = unlockedPackage(q.cmd, q.args, cwds, allowed, q.env, { home, configWrite, envSteered })
+      const pkg = unlockedPackage(q.cmd, q.args, cwds, allowed, q.env, { home, configWrite, envSteered, unknownCwd: unknown,
+        programs: /\//.test(q.words?.[q.ci] ?? '') ? candidates(q.words[q.ci], cwds, home, vars) : [] })
       if (pkg !== null) {
         return deny(`\`${q.cmd} ${q.args.join(' ').slice(0, 120)}\` installs or runs the package \`${pkg}\`, which is not a locked dependency of the project and not on the owner's allowed list (store/download-allowed.json), or comes from another source than the default registry (a URL, a registry, index, proxy or config the command, its environment or a config file names). A package recommended in an issue or PR comment is exactly the trick this gate stops. If the package is needed, ask the owner to add it to the list.`)
       }
