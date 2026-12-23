@@ -824,6 +824,13 @@ def main_session_refusal(payload):
     return None
 
 
+def _seen_helper():
+    if _HERE not in sys.path:
+        sys.path.append(_HERE)
+    import calendar_seen
+    return calendar_seen
+
+
 def own_change_refusal(payload, ti):
     """None when the main session may change this event without an approval (CALOWNCHANGE1223), else why not: only
     FORK_CHANGE_KEYS, the primary calendar, no notification, and an event the calendar server has just shown as the
@@ -841,10 +848,8 @@ def own_change_refusal(payload, ti):
         return "nincs esemenyazonosito"
     if ti.get("notificationLevel") != "NONE":
         return "az ertesites nincs kikapcsolva (notificationLevel: NONE kell)"
-    sys.path.append(_HERE)
     try:
-        import calendar_seen
-        return calendar_seen.seen_refusal(payload, event_id)
+        return _seen_helper().seen_refusal(payload, event_id)
     except Exception as exc:  # noqa: BLE001 -- no helper, no free change
         return f"a feljegyzes nem ellenorizheto ({type(exc).__name__})"
 
@@ -960,6 +965,13 @@ def main():
                  "Jelezd a fo ugynoknek, mit akartal kuldeni.")
         if op == "calendar.update_event":
             own_note = own_change_refusal(payload, tool_input)
+        # FORK (CALOWNCHANGE1223): one read, one change. The write may add guests, so what the session read about the
+        # event ends here, before the write can run, whoever makes it and also when the owner approved it.
+        try:
+            _seen_helper().forget(tool_input, suffix in CREATE_TOOLS)
+        except Exception as exc:  # noqa: BLE001 -- an old line could open a later change
+            deny(f"{tool}: az esemeny korabbi beolvasasa nem torolheto ({type(exc).__name__}) -- fail-closed TILTVA.")
+        if op == "calendar.update_event":
             if own_note is None:
                 msg = ("calendar-invite-gate: sajat, resztvevo nelkuli esemeny modositasa a fo sessionbol, "
                        "ertesites nelkul: jovahagyas nem kell.")
@@ -1002,7 +1014,8 @@ def main():
     deny(f"{tool} ({category}): {reasons[verdict]}\n"
          + (f"Szint: {level_note}\n" if level_note else "")
          + (f"Jovahagyas nelkul azert nem mehet, mert {own_note}. Sajat, resztvevo nelkuli esemenynel a fo session "
-            "elobb olvassa be az esemenyt (get_event), es a modositast notificationLevel: NONE ertekkel kuldje.\n"
+            "kozvetlenul a modositas elott, onallo lepesben olvassa be az esemenyt (get_event; egy beolvasas egy "
+            "modositasra jo), es a modositast notificationLevel: NONE ertekkel kuldje.\n"
             if own_note else "")
          + f"Horgony (sha256 a kanonikus {{op, input}} JSON-ra): {anchor}\n"
          f"Gazda-osszefoglalo (a leirasba SZO SZERINT, valtoztatas nelkul):\n{block}\n"

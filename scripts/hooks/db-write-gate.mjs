@@ -5660,8 +5660,38 @@ function readingsOf(src, spans, loose = false) {
 // server answer. Only the harness runs it; reading the file (cat, grep, git) passes.
 const CALENDAR_SEEN_RUN_RX = /(?:^|[\s;&|(`'"/])(?:python[\d.]*|pypy[\d.]*|uv|uvx|env|exec|nohup|xargs|ba?sh|zsh|sh|node|ruby|perl|osascript)\b[^;|&\n]*calendar_seen/
 const CALENDAR_SEEN_IMPORT_RX = /\bimport\s+calendar_seen\b|\bfrom\s+calendar_seen\b|(?:import_module|__import__|run_path|run_module|spec_from_file_location)\s*\([^)]*calendar_seen/
+// The same two names put together from pieces (`f=store/calendar-see; echo x >> ${f}n.jsonl`) or reached by a glob of the
+// hook's name. Every plain NAME=value is filled in, in a second reading for this rule only: no ordinary command builds
+// these names, so there is nothing to weigh. Stated limit: `$(...)`, `read`, `printf -v` and a script file are not read.
+function filledIn(command) {
+  const vars = new Map()
+  for (const m of command.matchAll(/(?:^|[\s;&|(])([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s;&|)]*)/g)) vars.set(m[1], m[2].replace(/^(["'])(.*)\1$/, '$2'))
+  let text = command
+  for (let k = 0; k < 5; k++) text = text.replace(/\$(?:\{(\w+)\}|(\w+))/g, (u, a, b) => vars.get(a ?? b) ?? u).slice(0, 200000)
+  return text.replace(/["'\\]/g, '')
+}
+const CALENDAR_SEEN_GLOB_RX = /(?:^|[\s;&|(`'"/])(?:python[\d.]*|pypy[\d.]*|uv|env|exec|nohup|xargs|ba?sh|zsh|sh)\b[^;|&\n]*\bcalend[^\s;|&]*[*?[{][^\s;|&]*\.py/
+// A session's transcript, where calendar-invite-gate.py looks for the calendar server's own answer: only the harness
+// writes it. The forms that write a file by name are denied, in the command and with its variables filled in. Reading
+// stays free, also from an interpreter (21 days: 67 of our commands read a transcript that way), so an interpreter that
+// writes one is a stated limit here; the gate itself then finds the answer inside that command's own call.
+const TRANSCRIPT = String.raw`[^\s;|&<>()]*\.claude(?:-config)?/projects/[^\s;|&<>()/]+/[^\s;|&<>()/]*(?:\.jsonl|\*)`
+const TRANSCRIPT_WRITE_RX = new RegExp([
+  String.raw`>\|?\s*${TRANSCRIPT}`, String.raw`\b(?:tee|truncate|unlink|rm)\b[^;|&\n]*\s${TRANSCRIPT}`,
+  String.raw`\b(?:sed|gsed|perl|ruby)\b[^;|&\n]*\s-[A-Za-z]*i[^;|&\n]*${TRANSCRIPT}`, String.raw`\bdd\b[^;|&\n]*\bof=${TRANSCRIPT}`,
+  String.raw`\b(?:cp|mv|ln|install|rsync|ditto)\b[^;|&\n]*\s${TRANSCRIPT}\s*(?:$|[;|&\n)])`,
+].join('|'))
+const TRANSCRIPT_CD_RX = /\b(?:cd|pushd)\s+[^\s;|&]*\.claude(?:-config)?\/projects\/[^;|&\n]*(?:[;\n]|&&)[^]*(?:>\|?\s*|\btee\b[^;|&\n]*\s)[^\s;|&<>/]+\.jsonl/
+export function transcriptWrite(command) {
+  if (!command.includes('projects')) return false
+  return [command.replace(/["'\\]/g, ''), filledIn(command)].some((t) => TRANSCRIPT_WRITE_RX.test(t) || TRANSCRIPT_CD_RX.test(t))
+}
+const TRANSCRIPT_FILE_RX = /(?:^|\/)\.claude(?:-config)?\/projects\/[^/]+\/[^/]+\.jsonl$/
 export function calendarSeenRun(command) {
-  return CALENDAR_SEEN_RUN_RX.test(command) || CALENDAR_SEEN_IMPORT_RX.test(command)
+  if (CALENDAR_SEEN_RUN_RX.test(command) || CALENDAR_SEEN_IMPORT_RX.test(command) || CALENDAR_SEEN_GLOB_RX.test(command)) return true
+  if (!command.includes('$')) return false
+  const text = filledIn(command)
+  return (!/calendar-seen/.test(command) && /calendar-seen/.test(text)) || (!/calendar_seen/.test(command) && CALENDAR_SEEN_RUN_RX.test(text))
 }
 
 function decide(toolName, toolInput, opts = {}, depth = 0, reading = false) {
@@ -5670,6 +5700,7 @@ function decide(toolName, toolInput, opts = {}, depth = 0, reading = false) {
   // A deny that only the sub-agent list gives gets its own message (ENVRELAXGATE1104).
   const subOnly = () => opts.subAgent === true
   if (name === 'Write' || name === 'Edit' || name === 'MultiEdit' || name === 'NotebookEdit') {
+    if (TRANSCRIPT_FILE_RX.test(String(toolInput?.file_path ?? ''))) return { deny: true, reason: 'install-file' } // CALOWNCHANGE1223
     const r = fileToolDeny(toolInput, opts)
     if (r === 'install-file' && subOnly() && !fileToolDeny(toolInput, { ...opts, subAgent: false })) return { deny: true, reason: 'subagent-file' }
     return r ? { deny: true, reason: r } : { deny: false }
@@ -5696,7 +5727,7 @@ function decide(toolName, toolInput, opts = {}, depth = 0, reading = false) {
     if (subOnly() && claudePluginWrite(command)) return { deny: true, reason: 'subagent-file' }
     if (subOnly() && keychainLoginWrite(command)) return { deny: true, reason: 'subagent-keychain' }
     if (dashboardUserWrite(command)) return { deny: true, reason: 'dashboard-user' }
-    if (calendarSeenRun(command)) return { deny: true, reason: 'install-file' }
+    if (calendarSeenRun(command) || transcriptWrite(command)) return { deny: true, reason: 'install-file' }
     if (scheduleSurfaceDeny(command, { surface: 'security', projectRoot: opts.root ?? INSTALL_ROOT })) return { deny: true, reason: 'db' }
     scriptDetail = null
     // VARDEFDB1121: a variable that is definitely a literal here is read as that literal (W=/abs; git -C $W)

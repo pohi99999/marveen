@@ -108,9 +108,11 @@ describe('a change of the own event without guests', () => {
       overrideReminders: [{ method: 'popup', minutes: 10 }], availability: 'AVAILABILITY_FREE', colorId: '3',
     }).code).toBe(0)
   })
-  it('passes on an answer without the envelope, and several times in ten minutes', () => {
+  it('passes on an answer without the envelope; one read is good for one change', () => {
     read(event(), { shown: JSON.stringify(event()) })
     expect(change().code).toBe(0)
+    asks(change({ summary: 'Még egyszer' }), 'az esemenyt a fo session nem olvasta be')
+    read(event())
     expect(change({ summary: 'Még egyszer' }).code).toBe(0)
   })
   it('passes on an answer that stands in the transcript as one text block', () => {
@@ -273,7 +275,8 @@ describe('the record', () => {
   })
   it('comes only from a read of the primary calendar', () => {
     read(event(), { input: { eventId: 'ev1', calendarId: 'csapat@example.com' } })
-    expect(existsSync(seenPath())).toBe(false)
+    expect(seen()[0].plain).toBe(false)
+    asks(change(), 'a beolvasott esemeny nem sajat')
     read(event(), { input: { eventId: 'ev1', calendarId: 'primary' } })
     expect(change().code).toBe(0)
   })
@@ -281,6 +284,106 @@ describe('the record', () => {
     read(event(), { ago: 4000 })
     read(event())
     expect(seen()).toHaveLength(1)
+  })
+})
+
+describe('a read ends with the first thing that touches the event', () => {
+  const line = (type: string, content: unknown, at = new Date().toISOString()) => appendFileSync(transcript, JSON.stringify({ type, timestamp: at, message: { role: type, content } }) + '\n')
+  const use = (id: string, name: string, input: unknown) => line('assistant', [{ type: 'tool_use', id, name, input }])
+  const done = (id: string, content: unknown = 'ok') => line('user', [{ type: 'tool_result', tool_use_id: id, content }])
+  const approve = (op: string, input: Record<string, unknown>) => {
+    const r = spawnSync('python3', [join(root, 'scripts', 'hooks', 'calendar-invite-gate.py'), '--render-block'], { input: JSON.stringify({ op, input }), encoding: 'utf-8' })
+    const o = JSON.parse(r.stdout)
+    db.getDb().prepare("INSERT INTO approvals (id, agent_id, category, action_description, action_payload, status, timeout_at, requested_at, resolved_at, content_hash) VALUES (?, 'marveen', ?, ?, ?, 'approved', ?, ?, ?, ?)")
+      .run(`a${++calls}`, o.category, o.block, o.canon, 9999999999, Math.floor(Date.now() / 1000), Math.floor(Date.now() / 1000), o.anchor)
+  }
+  it('a guest the owner approved: the next change asks', () => {
+    const add = { eventId: 'ev1', addedAttendeeEmails: ['vendeg@example.com'], notificationLevel: 'NONE' }
+    read(event())
+    approve('calendar.update_event', add)
+    expect(gate('update_event', add).code).toBe(0)
+    asks(change(), 'az esemenyt a fo session nem olvasta be')
+  })
+  it('a write that was denied, a deletion and a sub-agent\'s write end it too; a new event does not', () => {
+    for (const f of [() => gate('delete_event', { eventId: 'ev1' }), () => gate('respond_to_event', { eventId: 'ev1', responseStatus: 'accepted' }), () => change({ summary: 'x' }, {}),
+      () => gate('move_everything_unknown', {}).code === 2 && gate('delete_event', { id: 'ev1' })]) {
+      read(event())
+      f()
+      asks(change(), 'az esemenyt a fo session nem olvasta be')
+    }
+    read(event())
+    expect(gate('create_event', { summary: 'x', startTime: 'a', endTime: 'b', attendees: [guest] }).code).toBe(2)
+    expect(change().code).toBe(0)
+  })
+  it('a write about another event leaves it', () => {
+    read(event())
+    gate('delete_event', { eventId: 'ev2' })
+    expect(change().code).toBe(0)
+  })
+  it('a newer read under the owner\'s own address counts', () => {
+    read(event())
+    read(event({ attendees: [guest] }), { input: { eventId: 'ev1', calendarId: 'me@example.com' } })
+    asks(change(), 'a beolvasott esemeny nem sajat')
+  })
+  it('a newer read that left no line counts, and so does any other call or answer that names the event', () => {
+    read(event())
+    read(event({ attendees: [guest] }), { hook: false })
+    asks(change(), 'az esemenyt a beolvasas ota mas hivas is erintette')
+    read(event())
+    use('b1', 'Bash', { command: 'gws calendar events patch ev1' }); done('b1')
+    asks(change(), 'az esemenyt a beolvasas ota mas hivas is erintette')
+    read(event())
+    use('l1', `${S}list_events`, {}); done('l1', '{"events":[{"id":"ev1","attendees":[{}]}]}')
+    asks(change(), 'az esemenyt a beolvasas ota mas hivas is erintette')
+  })
+  it('other calls after it, the change\'s own line and the harness\'s copies change nothing', () => {
+    use('b1', 'Bash', { command: 'echo ev1' }); done('b1')
+    read(event())
+    use('b2', 'Bash', { command: 'date' }); done('b2')
+    appendFileSync(transcript, JSON.stringify({ type: 'api-request-blob', message: { content: [{ type: 'tool_result', tool_use_id: `toolu_${calls}`, content: 'ev1' }] } }) + '\n')
+    use('own', `${S}update_event`, CHANGE)
+    expect(change({}, MAIN, { tool_use_id: 'own' }).code).toBe(0)
+  })
+  it('an answer that appears inside a running command is not the server\'s', () => {
+    use('b1', 'Bash', { command: 'printf ... >> transcript' })
+    read(event())
+    asks(change(), 'a beolvasas kozben mas hivas is futott')
+    done('b1')
+    asks(change(), 'az esemenyt a fo session nem olvasta be')
+    use('b2', 'Bash', { command: 'printf ... >> transcript' })
+    read(event())
+    done('b2')
+    asks(change(), 'a beolvasas kozben mas hivas is futott')
+  })
+  it('an answer the server marked as an error is no answer', () => {
+    const ti = { eventId: 'ev1' }
+    use('e1', `${S}get_event`, ti)
+    run('calendar_seen.py', { ...base(), tool_name: `${S}get_event`, tool_input: ti, tool_response: JSON.stringify(event()), tool_use_id: 'e1' }, MAIN)
+    line('user', [{ type: 'tool_result', tool_use_id: 'e1', is_error: true, content: wrap(JSON.stringify(event())) }])
+    asks(change(), 'a feljegyzes mogott nincs naptar-valasz')
+  })
+  it('two events read side by side are fine', () => {
+    use('g2', `${S}get_event`, { eventId: 'ev2' })
+    read(event())
+    done('g2', wrap(JSON.stringify(event({ id: 'ev2' }))))
+    expect(change().code).toBe(0)
+  })
+  it('a call that names the read\'s own id is a forgery', () => {
+    use('b1', 'Bash', { command: `echo toolu_${calls + 1}` }); done('b1')
+    read(event())
+    asks(change(), 'a beolvasas azonositojat egy masik hivas is megnevezi')
+  })
+  it('a damaged file and a link in its place are cleared before a write', () => {
+    read(event())
+    appendFileSync(seenPath(), 'not json\n')
+    gate('delete_event', { eventId: 'ev9' })
+    expect(readFileSync(seenPath(), 'utf-8')).toBe('')
+    rmSync(seenPath())
+    writeFileSync(join(root, 'elsewhere'), 'x')
+    symlinkSync(join(root, 'elsewhere'), seenPath())
+    gate('delete_event', { eventId: 'ev9' })
+    expect(existsSync(seenPath())).toBe(false)
+    expect(readFileSync(join(root, 'elsewhere'), 'utf-8')).toBe('x')
   })
 })
 
@@ -332,14 +435,23 @@ describe('nobody writes the record by hand', () => {
     'python3 scripts/hooks/calendar_seen.py < /tmp/a.json', "echo '{}' | python3 -I -S /srv/install/scripts/hooks/calendar_seen.py",
     "cd scripts/hooks && python3 -c 'import calendar_seen; calendar_seen.record({})'", 'bash -c "python3 scripts/hooks/calendar_seen.py < a"',
     'python3 - <<EOF\nimport sys\nsys.path.append("scripts/hooks")\nimport calendar_seen\nEOF', 'env X=1 python3.12 scripts/hooks/calendar_seen.py',
+    'f=store/calendar-see; echo x >> ${f}n.jsonl', 'f="store/calendar-see"\necho x >> "${f}n.jsonl"', 'a=calendar; b=seen; echo x >> store/$a-$b.jsonl', 'python3 scripts/hooks/calendar_s*n.py < /tmp/a',
+    'h=scripts/hooks/calendar_see; python3 ${h}n.py < /tmp/a', 'x=seen; python3 scripts/hooks/calendar_$x.py < /tmp/a',
+    'echo x >> /home/x/.claude/projects/-srv/s1.jsonl', 'echo x >> ~/.claude/projects/-srv/s1.jsonl', 'T=~/.claude/projects/-srv; echo x >> $T/s1.jsonl', 't=~/.claude/projects/-srv/s; echo x >> "${t}1.jsonl"',
+    'cat a | tee -a ~/.claude/projects/-srv/s1.jsonl', "sed -i '' s/a/b/ ~/.claude/projects/-srv/s1.jsonl", 'cp /tmp/a ~/.claude/projects/-srv/s1.jsonl', 'mv /tmp/a "$HOME/.claude/projects/-srv/s1.jsonl"',
+    'cd ~/.claude/projects/-srv && echo x >> s1.jsonl', 'dd if=/tmp/a of=/home/x/.claude/projects/-srv/s1.jsonl', 'rm ~/.claude/projects/-srv/s1.jsonl',
   ])('%s', (command) => {
     expect(denied('Bash', { command })).toBe(true)
   })
   it('nor with the file tools', () => {
     for (const t of ['Write', 'Edit']) expect(denied(t, { file_path: '/srv/install/store/calendar-seen.jsonl' })).toBe(true)
+    for (const t of ['Write', 'Edit']) expect(denied(t, { file_path: '/home/x/.claude/projects/-srv/s1.jsonl' })).toBe(true)
+    for (const t of ['Write', 'Edit']) expect(denied(t, { file_path: '/home/x/.claude/projects/-srv/memory/a.md' })).toBe(false)
   })
   it.each(['cat scripts/hooks/calendar_seen.py', 'grep -n plain scripts/hooks/calendar_seen.py', 'tail -3 store/calendar-seen.jsonl',
     'git log --oneline -- scripts/hooks/calendar_seen.py', 'npx vitest run src/__tests__/calendar-own-change.test.ts',
+    'F=/home/x/.claude/projects/-srv/s1.jsonl; python3 - "$F" <<E\nprint(1)\nE', 'grep -c x ~/.claude/projects/-srv/*.jsonl > /tmp/out.jsonl', 'cp ~/.claude/projects/-srv/s1.jsonl /tmp/copy.jsonl',
+    'cd ~/.claude/projects && grep -l x */*.jsonl | head', 'sed -n 1,5p ~/.claude/projects/-srv/s1.jsonl', 'echo x > ~/.claude/projects/-srv/memory/a.md', 'd=store; tail -3 $d/calendar-seen.jsonl',
   ])('reading passes: %s', (command) => {
     expect(denied('Bash', { command })).toBe(false)
   })

@@ -6,13 +6,22 @@ guests. The server's answer to a get_event does show it. Two parts:
 
 1. As a PostToolUse hook on get_event (the main session only) this file writes one line per read to
    store/calendar-seen.jsonl: when, in which session, by which call, which event (hashed) and whether it was a plain own
-   event. No title, no address, no event ID. The file is on the db-write-gate protected list.
+   event. No title, no address, no event ID. The file is on the db-write-gate protected list. Every read of the event
+   counts, also one that names the calendar another way: only the newest line speaks, and it says "plain" only for a
+   read of the primary calendar.
 2. The gate imports `seen_refusal`. A line alone opens nothing: the same call and the server's answer must stand in the
    session's own transcript too, not older than SEEN_WINDOW_S, and are judged again from there. A line written by hand
    has no such answer behind it.
+3. One read is good for one change (`forget`): before any calendar write that names the event may run, with the owner's
+   approval or without, its lines are deleted, because the write may add guests. The transcript says the same on its
+   own: any other call or answer that names the event after the read, whatever the tool, asks for a new read. So does
+   a call that was running while the read was: an answer that a shell command writes into the transcript always stands
+   inside that command's own call.
 
 Anything missing, unreadable or unknown is a refusal, and the gate asks the owner. This hook never blocks a call.
-Stated limit: both files belong to the user the agent runs as, so this is a text-level brake like the other gates.
+Stated limit: both files belong to the user the agent runs as, so this is a text-level brake like the other gates. A
+process left running in the background can still write both files between two calls. Guests the owner adds elsewhere
+within the ten minutes are not seen either.
 """
 import datetime
 import fcntl
@@ -31,6 +40,7 @@ KEEP_S = 3600
 # A single session's transcript can be over 100 MB; ten minutes of it are far below this.
 TAIL_BYTES = 32 * 1024 * 1024
 READ_TOOL_RX = re.compile(r"mcp__[A-Za-z0-9_-]+__get_event")
+EVENT_ID_KEY_RX = re.compile(r"(?:.*event_?)?ids?", re.I)
 WRAP_RX = re.compile(r'<untrusted source="[^"\n]*" fetch-nonce="[^"\n]*">\n(.*)\n</untrusted>', re.S)
 # Every key the connector was seen to send for a single event (174 events, 2026-12-23). Another key may say something
 # about guests this file does not know, so it is a refusal.
@@ -111,12 +121,12 @@ def _open_ledger(flags):
 def record(payload, now=None):
     """Write the line of one get_event read. Older lines than KEEP_S go in the same step."""
     ti = payload.get("tool_input")
-    if not is_primary_read(ti):
+    if not isinstance(ti, dict) or not isinstance(ti.get("eventId"), str):
         return False
     now = int(time.time() if now is None else now)
     line = {"ts": now, "session": payload.get("session_id"), "tool": payload.get("tool_name"),
             "call": payload.get("tool_use_id"), "event": _event_hash(ti["eventId"]),
-            "plain": event_refusal(payload.get("tool_response"), ti["eventId"]) is None}
+            "plain": is_primary_read(ti) and event_refusal(payload.get("tool_response"), ti["eventId"]) is None}
     with os.fdopen(_open_ledger(os.O_RDWR | os.O_CREAT), "r+", encoding="utf-8") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX)
         kept = []
@@ -133,6 +143,30 @@ def record(payload, now=None):
     return True
 
 
+def forget(tool_input, creates=False):
+    """Delete the lines of the event a calendar write names; all of them when the call names none (unless it `creates` a
+    new event) or a line cannot be read. Raises when that fails: the gate then lets nothing through."""
+    if not os.path.lexists(SEEN_PATH):
+        return
+    named = {_event_hash(v) for k, v in tool_input.items() if EVENT_ID_KEY_RX.fullmatch(k) and isinstance(v, str)}
+    if creates and not named:
+        return
+    try:
+        with os.fdopen(_open_ledger(os.O_RDWR), "r+", encoding="utf-8") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            kept = []
+            try:
+                if named:
+                    kept = [raw for raw in fh if json.loads(raw)["event"] not in named]
+            except (ValueError, KeyError, TypeError):
+                kept = []
+            fh.seek(0)
+            fh.truncate()
+            fh.write("".join(kept))
+    except OSError:
+        os.unlink(SEEN_PATH)  # not a file this hook made: nothing in it may open a change
+
+
 def _last_line(event_id):
     """The newest line about this event. A line that cannot be read makes the whole file unusable."""
     found = None
@@ -145,33 +179,60 @@ def _last_line(event_id):
     return found
 
 
-def _transcript_answer(path, call_id):
-    """(tool name, tool input, answer, answer's time) of one call from the session's transcript, or None."""
-    use = result = None
-    needle = json.dumps(call_id).encode("utf-8")
+def _transcript_calls(path):
+    """Every tool call and answer in the end of the session's transcript, in order: ("use", id, name, input, None) and
+    ("result", id, is_error, content, time). The harness's own copies of them (type api-request-blob) are left out."""
+    out = []
     with open(path, "rb") as fh:
         size = os.fstat(fh.fileno()).st_size
         if size > TAIL_BYTES:
             fh.seek(size - TAIL_BYTES)
             fh.readline()
         for raw in fh:
-            if needle not in raw:
+            if b'"tool_use"' not in raw and b'"tool_result"' not in raw:
                 continue
             entry = json.loads(raw)
-            content = (entry.get("message") or {}).get("content")
+            message = entry.get("message")
+            content = message.get("content") if isinstance(message, dict) else None
             for b in content if isinstance(content, list) else []:
                 if not isinstance(b, dict):
                     continue
-                if entry.get("type") == "assistant" and b.get("type") == "tool_use" and b.get("id") == call_id:
-                    use = b
-                elif entry.get("type") == "user" and b.get("type") == "tool_result" and b.get("tool_use_id") == call_id:
-                    if result is not None:
-                        return None  # two answers to one call: one of them is not the server's
-                    result = (b, entry.get("timestamp"))
-    if use is None or result is None or result[0].get("is_error"):
+                if entry.get("type") == "assistant" and b.get("type") == "tool_use":
+                    out.append(("use", b.get("id"), b.get("name"), b.get("input"), None))
+                elif entry.get("type") == "user" and b.get("type") == "tool_result":
+                    out.append(("result", b.get("tool_use_id"), b.get("is_error"), b.get("content"), entry.get("timestamp")))
+    return out
+
+
+def _transcript_answer(calls, call_id):
+    """(tool name, tool input, answer, answer's time, position of the call, position of the answer), or None."""
+    uses = [k for k, c in enumerate(calls) if c[0] == "use" and c[1] == call_id]
+    results = [k for k, c in enumerate(calls) if c[0] == "result" and c[1] == call_id]
+    # two answers to one call: one of them is not the server's
+    if len(uses) != 1 or len(results) != 1 or results[0] < uses[0] or calls[results[0]][2]:
         return None
-    when = datetime.datetime.fromisoformat(str(result[1]).replace("Z", "+00:00")).timestamp()
-    return use.get("name"), use.get("input"), result[0].get("content"), when
+    use, result = calls[uses[0]], calls[results[0]]
+    when = datetime.datetime.fromisoformat(str(result[4]).replace("Z", "+00:00")).timestamp()
+    return use[2], use[3], result[3], when, uses[0], results[0]
+
+
+def _touched_refusal(calls, call_id, event_id, own_call, server, start, end):
+    """None when nothing else ran while the event was read and nothing has named the event since."""
+    began, ended = {}, {}
+    for k, (kind, cid, a, b, _) in enumerate(calls):
+        if cid == call_id or (own_call and cid == own_call):
+            continue
+        (began if kind == "use" else ended).setdefault(cid, k)
+        text = json.dumps(b, ensure_ascii=False)
+        if kind == "use" and call_id in text:
+            return "a beolvasas azonositojat egy masik hivas is megnevezi"
+        if k > start and event_id in text:
+            return "az esemenyt a beolvasas ota mas hivas is erintette, uj beolvasas kell"
+    reads = {cid for kind, cid, a, _, _ in calls if kind == "use" and a in (server + "__get_event", server + "__list_events")}
+    for cid in set(began) | set(ended):
+        if cid not in reads and began.get(cid, -1) < end and ended.get(cid, len(calls)) > start:
+            return "a beolvasas kozben mas hivas is futott, uj beolvasas kell"
+    return None
 
 
 def seen_refusal(payload, event_id, now=None):
@@ -191,15 +252,19 @@ def seen_refusal(payload, event_id, now=None):
             return "az esemeny beolvasasa 10 percnel regebbi"
         if line["plain"] is not True:
             return "a beolvasott esemeny nem sajat, egyszeri, resztvevo nelkuli"
-        got = _transcript_answer(payload["transcript_path"], line["call"])
+        calls = _transcript_calls(payload["transcript_path"])
+        got = _transcript_answer(calls, line["call"])
         if got is None:
             return "a feljegyzes mogott nincs naptar-valasz a session atirataban"
-        name, ti, response, when = got
+        name, ti, response, when, start, end = got
         if name != line["tool"] or not is_primary_read(ti) or ti["eventId"] != event_id:
             return "a feljegyzes nem ehhez az esemenyhez tartozik"
         if not -5 <= now - when <= SEEN_WINDOW_S:
             return "az esemeny beolvasasa 10 percnel regebbi"
-        return event_refusal(response, event_id)
+        refusal = event_refusal(response, event_id)
+        if refusal is not None:
+            return refusal
+        return _touched_refusal(calls, line["call"], event_id, payload.get("tool_use_id"), server, start, end)
     except FileNotFoundError:
         return "az esemenyt a fo session nem olvasta be az elozo 10 percben"
     except Exception as exc:  # noqa: BLE001 -- anything unexpected is a refusal, the gate asks
