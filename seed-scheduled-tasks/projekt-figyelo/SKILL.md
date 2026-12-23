@@ -32,11 +32,9 @@ hibrid memóriára ülve rá — nincs külön adatbázis hozzá.
 
 4. **Memória-mentés (MINDIG)**: amit találtál, mentsd `warm`-tier memóriaként
    (`agent_id: {{MAIN_AGENT_ID}}`), projektenként tömören:
+   A szöveget a Write eszközzel írd a {{INSTALL_DIR}}/api-memoria.txt fájlba, majd:
    ```bash
-   curl -s -X POST http://localhost:3420/api/memories \
-     -H "Content-Type: application/json" \
-     -H "Authorization: Bearer $(cat {{INSTALL_DIR}}/store/.dashboard-token)" \
-     -d '{"agent_id":"{{MAIN_AGENT_ID}}","content":"MIT","category":"warm","keywords":"projekt-neve"}'
+   bash {{INSTALL_DIR}}/scripts/marveen-api.sh memory-save {{MAIN_AGENT_ID}} warm "projekt-neve" {{INSTALL_DIR}}/api-memoria.txt
    ```
 
 5. **Telegram CSAK erdemi talalatnal**: ha van olyan projekt-mappa, ami nincs
@@ -54,16 +52,14 @@ hibrid memóriára ülve rá — nincs külön adatbázis hozzá.
   a felhasználó elkezdi figyelmen kívül hagyni a jelzéseket.
 - Ne végezz teljes, mély auditot minden projekten minden nap (drága és
   felesleges) — elég 2-3 aktív projekt gyors átnézése rotálva.
-- **Nem minden MOC-ból hiányzó mappa hiba.** Élő eset (2026-08-29): a
-  `Pupci videók` mappa (családi videó-felújítás, köztük egy temetés-felvétel)
-  nincs a MOC-ban, mert nyilvánvalóan személyes, nem üzleti projekt — a
-  fájlnevek/tartalom típusa (pl. "temetese", nagy .mp4-ek, nincs git repo)
-  önmagában jelzi ezt. Ilyennél a Telegram-jelzés hangneme legyen tényközlő,
+- **Nem minden MOC-ból hiányzó mappa hiba.** Egy személyes mappa
+  (pl. családi fotók, videók, git repo nélkül) nyilvánvalóan nem üzleti projekt.
+  Ilyennél a Telegram-jelzés hangneme legyen tényközlő,
   ne "hiányosság"-ként keretezve, és ha egyszer már jelezted és a felhasználó
   nem reagált rá MOC-felvétellel, NE jelezd újra minden futáskor — csak akkor,
   ha a mappa tartalma vagy célja érdemben változik.
 
 ## Ellenőrzés
 
-- A memória-mentés sikeres (200-as válasz).
+- A memória-mentés sikeres (a segéd 0-val lép ki).
 - Telegram-üzenet csak akkor ment ki, ha ténylegesen volt érdemi találat.
