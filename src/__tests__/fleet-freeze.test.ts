@@ -324,7 +324,7 @@ describe("the dashboard's own Claude calls and the worker session", () => {
 
   it('ensureWorkerCwd writes the worker settings through withWorkerGates, which applies withFleetFreezeGate first', () => {
     const src = readFileSync(join(__dirname, '..', 'web', 'agent-worker.ts'), 'utf-8')
-    expect(src).toMatch(/writeFileSync\(settingsPath, JSON\.stringify\(withWorkerGates\(withWorkerMailDeny\(\{/)
+    expect(src).toMatch(/const settings = withWorkerGates\(withWorkerMailDeny\(\{[\s\S]{0,500}?writeFileSync\(settingsPath, JSON\.stringify\(settings, null, 2\)/)
     // ENVRELAXGATE1104: the worker gates build on the freeze gate, never instead of it
     expect(src).toMatch(/export function withWorkerGates\(settings: WorkerSettings\): WorkerSettings \{\n  const out = withFleetFreezeGate\(settings\)/)
   })
