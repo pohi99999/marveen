@@ -156,7 +156,7 @@ describe('skill section migration', () => {
     expect(ensureSkillSectionCurrent(MAIN_AGENT_ID)).toBe(false)
   })
 
-  it('M10: FORK: generateClaudeMd carries the one-tree text, buildSkillSection keeps its own heading', () => {
+  it('M10: FORK: claudeMdFixedSections carries the one-tree text, buildSkillSection keeps its own heading', () => {
     // Read the source the way skill-propose-instructions.test.ts does, so the
     // prompt agents are SHIPPED and the section the migration WRITES cannot
     // drift apart.
@@ -166,7 +166,7 @@ describe('skill section migration', () => {
       return src.slice(from, m < 0 ? undefined : from + 1 + m)
     }
     // FORK (SKILLSGIT914): the prompt keeps the fork's one-tree skill text, so the heading is also a bare line there
-    const g = src.indexOf('function generateClaudeMd')
+    const g = src.indexOf('function claudeMdFixedSections')
     expect(g).toBeGreaterThan(-1)
     expect(body(g)).toContain('EGYETLEN fa: a repo-gyökér .claude/skills/')
     expect(src.split('`' + HEADING).length - 1).toBe(1)

@@ -90,7 +90,7 @@ describe('the 1M variant is what the picker offers, and the gate applies the 2.1
     process.env[CLI_VERSION_OVERRIDE_ENV] = '2.1.280'
     const { body } = await getModels()
     // Opus 5.5 is launchable on 2.1.280; only Sonnet 5.5 (min 2.1.283) and Haiku 5.5 (min 2.1.284) remain unsupported there
-    expect((body.claudeSupport as { unsupported: Array<{ id: string }> }).unsupported.map((u) => u.id)).toEqual(['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
+    expect((body.claudeSupport as { unsupported: Array<{ id: string }> }).unsupported.map((u) => u.id)).toEqual(['claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
     expect(await refuseIfCliCannotLaunch('claude-opus-5-5[1m]')).toBeNull()
   })
 })

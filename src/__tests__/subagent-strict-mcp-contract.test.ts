@@ -22,7 +22,7 @@ describe('sub-agent launch: --strict-mcp-config with the agent\'s own .mcp.json'
     expect(src).toMatch(/const strictMcpFlags = strictMcp \? `--mcp-config \$\{shSingleQuote\(agentMcpJsonPath\)\} --strict-mcp-config ` : ''/)
     expect(src).toMatch(/const agentMcpJsonPath = join\(agentDir\(name\), '\.mcp\.json'\)/)
     // the flag must sit in the ONE launch command template, before --model
-    expect(src).toMatch(/\$\{skipFlag\}\$\{strictMcpFlags\}--model \$\{shSingleQuote\(model\)\}/)
+    expect(src).toMatch(/\$\{skipFlag\}\$\{strictMcpFlags\}\$\{excludeDynamicPromptFlag\(name\)\}--model \$\{shSingleQuote\(model\)\}/)
   })
 
   it('is gated: never for the main agent, never with a --channels plugin, only when the own .mcp.json exists', () => {

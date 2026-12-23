@@ -49,6 +49,13 @@ describe('the subject of a request', () => {
     expect(approvalSubjectKey(row({ action_description: ' Repo  push ' }))).toBe(approvalSubjectKey(row({ action_description: 'repo push' })))
     expect(approvalSubjectKey(row({ category: 'email_send', action_description: 'd', action_payload: '{' }))).toBe('text:d')
   })
+  it('a gate request is its exact call: the same words for another call replace nothing', () => {
+    for (const category of ['permission_change', 'calendar_invite']) {
+      const old = row({ id: 'o', category, content_hash: 'a' })
+      expect(supersededApprovals(row({ category, content_hash: 'b' }), [old], null)).toEqual([])
+      expect(supersededApprovals(row({ category, content_hash: 'a' }), [old], null)).toEqual([old])
+    }
+  })
   it('never another agent, another category, the new row itself or a closed row', () => {
     const next = row({ id: 'new' })
     const others = [row({ id: 'other-agent', agent_id: 'b' }), row({ id: 'other-cat', category: 'z' }), row({ id: 'new' }), row({ id: 'done', status: 'approved' }), row({ id: 'other-text', action_description: 'más' })]

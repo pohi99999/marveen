@@ -39,17 +39,17 @@ export const CLAUDE_MODEL_MIN_CLI: Readonly<Record<string, ClaudeModelCliRequire
     minCli: '2.1.319',
     measured: '2.1.169 -> 400 "Claude Code 2.1.169 does not support this model; version 2.1.290 or newer is required" (the API\'s own message, 2026-11-09 20:45 CET); 2.1.319 -> OK (claude -p, empty CLAUDE_CONFIG_DIR + fleet token, stop_reason end_turn, modelUsage key claude-fable-5-2, with a [claude-code:unrecognized_model] warning; main host, 2026-11-09 20:44 CET); 2.1.290-2.1.318 NOT measured, so they count as unsupported',
   },
-  'claude-opus-5-6': {
-    minCli: '2.1.352',
-    measured: '2.1.352 -> OK (four fleet agents run claude-opus-5-6[1m], main host, 2026-12-22; this CLI still prints a [claude-code:unrecognized_model] warning for the id); lower versions NOT measured, so they count as unsupported',
-  },
-  'claude-sonnet-5-6': {
-    minCli: '2.1.352',
-    measured: '2.1.352 -> OK (six fleet agents run claude-sonnet-5-6, main host, 2026-12-22; this CLI still prints a [claude-code:unrecognized_model] warning for the id); lower versions NOT measured, so they count as unsupported',
-  },
   'claude-fable-5-1': {
     minCli: '2.1.278',
     measured: '2.1.110 -> 400 unrecognized_model (hermes, 2026-09-23); 2.1.278 and 2.1.280 -> OK (owner Mac, 2026-09-22)',
+  },
+  'claude-opus-5-6': {
+    minCli: '2.1.169',
+    measured: '2.1.169 -> OK and 2.1.353 -> OK for claude-opus-5-6, 2.1.353 -> OK for claude-opus-5-6[1m] (stop_reason end_turn, modelUsage key claude-opus-5-6; 2.1.353 printed a [claude-code:unrecognized_model] warning; claude -p, new empty CLAUDE_CONFIG_DIR + fleet token, stdin=/dev/null, main host, 2026-12-21 22:22-22:23 CET); lower versions, the 2.1.112 customer pin included, NOT measured, so they count as unsupported',
+  },
+  'claude-sonnet-5-6': {
+    minCli: '2.1.169',
+    measured: '2.1.169 -> OK and 2.1.353 -> OK (stop_reason end_turn, modelUsage key claude-sonnet-5-6; 2.1.353 printed a [claude-code:unrecognized_model] warning; claude -p, new empty CLAUDE_CONFIG_DIR + fleet token, stdin=/dev/null, main host, 2026-12-21 22:22-22:23 CET); lower versions, the 2.1.112 customer pin included, NOT measured, so they count as unsupported',
   },
   'claude-sonnet-5-5': {
     minCli: '2.1.283',

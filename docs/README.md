@@ -47,8 +47,8 @@ Minden lap két szemszögből mutatja be a funkciót:
 
 _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (doctor.sh, CI) elbukik, ha elavult. Kézzel ne szerkeszd. Csak követett fájlokból számol (az `agents/` és a `.mcp.json` host-lokális, ezért nincs itt)._
 
-- Route-modulok (`src/web/routes/*.ts`): **75**, egyedi `/api/...` útvonal-literál bennük: **232**
-- Claude Code hookok (`.claude/settings.json`): **8** esemény, **62** bejegyzés, **33** szkript a `scripts/hooks/` alatt
+- Route-modulok (`src/web/routes/*.ts`): **76**, egyedi `/api/...` útvonal-literál bennük: **238**
+- Claude Code hookok (`.claude/settings.json`): **8** esemény, **66** bejegyzés, **33** szkript a `scripts/hooks/` alatt
 - Seed ütemezett feladatok (`scheduled-tasks/`): **8** -- dream-engine, heti-mentes-kulso, ledger-live-drain, memoria-heartbeat, memoria-konzisztencia, napi-mentes, reggeli-napindito, usage-collect
 - Git-hook telepítők (`scripts/install-*-hook.sh`): **10** -- channel-image, commit-identity, git-guard, hook-proof, prod-tree-guard, review-gate, secret-gate, slack-progress, telegram-image, telegram-progress
 - Dokumentációs lapok a `docs/` alatt: **82**, ebből a fenti táblázat linkel **29**

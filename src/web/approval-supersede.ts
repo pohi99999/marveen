@@ -15,7 +15,11 @@ function emailKey(a: Approval): string | null {
   return to.length && subject ? `mail:${to.join(',')}|${subject}` : null
 }
 
+// A gate request names ONE exact call by its hash, so two of them with the same description are two calls, both open.
+const CALL_BOUND = new Set(['permission_change', 'calendar_invite'])
+
 export function approvalSubjectKey(a: Approval): string {
+  if (CALL_BOUND.has(a.category) && a.content_hash) return `call:${a.content_hash}`
   const mail = a.category === 'email_send' ? emailKey(a) : null
   return mail ?? `text:${a.action_description.trim().replace(/\s+/g, ' ').toLowerCase()}`
 }
