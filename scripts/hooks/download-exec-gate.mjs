@@ -127,7 +127,9 @@ export const OWNER_PIP = Object.freeze(['mcp'])
 // FORK: this install's owner's decision (2026-12-23, card 9dae2181), under the same rules as a listed name. Kept apart
 // from the upstream lists above, so that a later upstream change to them merges cleanly.
 export const FORK_OWNERS = Object.freeze(['pohi99999'])
-export const FORK_NPM = Object.freeze(['vercel'])
+export const FORK_NPM = Object.freeze(['vercel', 'next', 'eslint-config-next'])
+// The owner's decision of 2026-12-28 (card c2beeec2, DLNEXT1228): these two may be installed, not fetched and run.
+export const FORK_NPM_INSTALL_ONLY = Object.freeze(['next', 'eslint-config-next'])
 export const FORK_PIP = Object.freeze(['pymupdf', 'pypdf', 'python-docx', 'openpyxl'])
 const TAG = 'download-exec-gate (GHCOMMENTMALWARE1220)'
 const MAX_TEXTS = 200
@@ -500,6 +502,12 @@ const FORK_UV_PATH_OPTIONS = new Set(['-p', '--python', '-t', '--target'])
 const FORK_UV_PACKAGE_OPTIONS = new Set(['-w', '--with', '--from'])
 const FORK_VERBS = new Set(['install', 'i', 'in', 'add', 'a', 'exec', 'x', 'dlx', 'run', 'pip', 'tool', 'global', 'inject', 'upgrade'])
 const FORK_VERB_TOOLS = /^(?:npm|pnpm|yarn|bun|uv|pipx|pip[0-9.]*)$/
+// DLNEXT1228: the options that only say where the tool works or how much it prints, the valued ones with their value.
+// Before `run` or `exec` they do not make an install-only name (FORK_NPM_INSTALL_ONLY) a hidden one. Any other option
+// there still does, and so does any of these before a verb that installs or fetches.
+const FORK_PLACE_OPTIONS = new Set(['--filter', '-C', '--cwd', '--prefix', '-w', '--loglevel'])
+const FORK_PLACE_ALONE = new Set(['--bun'])
+const FORK_RUN_VERBS = new Set(['run', 'exec'])
 /** Every option is a known harmless one, written in full; an option with a value has it as the next word or after `=`. */
 export function plainOptions(args, alone, valued) {
   for (let k = 0; k < args.length; k++) {
@@ -552,12 +560,39 @@ export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
   }
   const npmOk = (s) => isLocalSpec(s) || (allowed.npm.has(pkgName(s)) && plainNpmSpec(s) && !npmSteered() && (!FORK_NPM.includes(pkgName(s)) || forkNpmPlain()))
   const pipOk = (s) => isLocalSpec(s) || (allowed.pip.has(pkgName(s)) && plainPipSpec(s) && !pipSteered() && (!FORK_PIP.includes(pkgName(s)) || forkPipPlain()))
-  // The options before the subcommand must be known ones too.
-  const forkName = (a) => a.replace(/^--(?:with|from|package)=/, '').split(',').map(pkgName).find((n) => FORK_NPM.includes(n) || FORK_PIP.includes(n))
+  const npmRunOk = (s) => npmOk(s) && (isLocalSpec(s) || !FORK_NPM_INSTALL_ONLY.includes(pkgName(s)))
+  // The options before the subcommand must be known ones too. `next` is also a plain word: a Python tool installs no
+  // npm package, so there it is no name.
+  const pyTool = !/^(?:npm|pnpm|yarn|bun)$/.test(cmd)
+  const forkName = (isWord) => (a) => a.replace(/^--(?:with|from|package)=/, '').split(',').map(pkgName)
+    .find((n) => (FORK_NPM.includes(n) && !(FORK_NPM_INSTALL_ONLY.includes(n) && isWord(n))) || FORK_PIP.includes(n))
+  const plainOption = (a) => FORK_NPM_OPTIONS.has(a) || FORK_PIP_OPTIONS.has(a) || FORK_UV_OPTIONS.has(a)
+  // Every word before the verb is a plain option or one of place, each of those with its value.
+  const placeOnly = (before) => {
+    for (let k = 0; k < before.length; k++) {
+      const a = before[k]
+      if (plainOption(a) || FORK_PLACE_ALONE.has(a)) continue
+      const m = /^(--[a-z-]+)=(.+)$/.exec(a)
+      if (m && FORK_PLACE_OPTIONS.has(m[1]) && !m[2].startsWith('-')) continue
+      const valued = FORK_PLACE_OPTIONS.has(a) || (cmd === 'yarn' && a === 'workspace')
+      if (!valued || before[k + 1] === undefined || before[k + 1].startsWith('-')) return false
+      k++
+    }
+    return true
+  }
   const hidden = (list) => {
     const at = list.findIndex((a) => FORK_VERBS.has(a))
-    if (at === -1 || list.slice(0, at).every((a) => FORK_NPM_OPTIONS.has(a) || FORK_PIP_OPTIONS.has(a) || FORK_UV_OPTIONS.has(a))) return null
-    return list.slice(at + 1).find(forkName) ?? null
+    if (at === -1 || list.slice(0, at).every(plainOption)) return null
+    // `pnpm --filter web exec next build` runs the workspace's own next: behind `run` or `exec` and options of place
+    // only, an install-only name is a word again, and the call is judged below as it is written.
+    const before = list.slice(0, at)
+    const place = FORK_RUN_VERBS.has(list[at]) && placeOnly(before)
+    // `npm exec` looks for the command under its prefix, not here: a copy that is not installed there would be fetched.
+    const under = cmd === 'npm' && list[at] === 'exec'
+      ? before.flatMap((a, k) => (a === '--prefix' || a === '-C' ? [before[k + 1] ?? ''] : a.startsWith('--prefix=') ? [a.slice(9)] : [])) : []
+    const installedUnder = (n) => !ctx.unknownCwd && cwds.length > 0
+      && under.every((p) => cwds.every((c) => existsSync(join(resolve(c, p), 'node_modules', '.bin', n))))
+    return list.slice(at + 1).find(forkName((n) => pyTool || (place && (under.length === 0 || installedUnder(n))))) ?? null
   }
   const pyPip = /^python[0-9.]*$/.test(cmd) ? args.findIndex((a, k) => args[k - 1] === '-m' && isPip(a)) : -1
   const underHidden = FORK_VERB_TOOLS.test(cmd) ? hidden(args) : pyPip !== -1 ? hidden(args.slice(pyPip + 1)) : null
@@ -567,7 +602,7 @@ export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
   if (/^python[0-9.]*$/.test(cmd)) args = args.flatMap((a) => (/^-m[a-z]/.test(a) ? ['-m', a.slice(2)] : [a]))
   if (/^python[0-9.]*$/.test(cmd) && args[args.indexOf('-m') + 1] === 'pipx' && args.includes('-m')) return unlockedPackage('pipx', args.slice(args.indexOf('-m') + 2), cwds, allowed, env, ctx)
   // Samu N4 (#3694, 2nd round): deno fetches and runs a URL, an `npm:` or a `jsr:` specifier in one call
-  if (cmd === 'deno') return denoRemote(args, npmOk)
+  if (cmd === 'deno') return denoRemote(args, npmRunOk)
   // npx / bunx / pnpx / bun x / npm exec|x / pnpm dlx / yarn dlx. Samu N4: the subcommand is the first positional,
   // after any option of the tool itself (`pnpm -C . dlx x`, `yarn --silent global add x`, `bun --bun x x`)
   let execArgs = null
@@ -609,7 +644,7 @@ export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
       if (cmd !== 'pnpm' && cmd !== 'yarn' && !first.includes('@', 1) && localBin(basename(first), cwds)) return null
       pkgs.push(first)
     }
-    return pkgs.find((p) => !npmOk(p)) ?? null
+    return pkgs.find((p) => !npmRunOk(p)) ?? null
   }
   if (NPM_INSTALL[cmd]) {
     let rest = args
@@ -650,7 +685,7 @@ export function unlockedPackage(cmd, args, cwds, allowed, env = [], ctx = {}) {
   if (cmd === 'uv' && (args[0] === 'add' || args[0] === 'run')) {
     const script = args.findIndex((a, k) => k > 0 && !a.startsWith('-') && !TOOL_VALUE.has(args[k - 1]))
     ownArgs = args[0] === 'run' && script !== -1 ? args.slice(1, script) : args.slice(1)
-    if (args.some(forkName) && !forkPipPlain()) return args.find(forkName)
+    if (args.some(forkName(() => pyTool)) && !forkPipPlain()) return args.find(forkName(() => pyTool))
     const pkgs = []
     for (let k = 1; k < args.length; k++) {
       const m = /^(--with|-w|--with-editable|--with-requirements)(?:=(.*))?$/.exec(args[k])

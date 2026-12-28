@@ -230,7 +230,7 @@ describe("the owner's allowed list", () => {
     writeFileSync(f, '{"npm": "not-a-list", "owners": ["X"]}')
     const a = readAllowed(f)
     expect([...a.owners]).toEqual(['szotasz', 'pohi99999', 'x'])
-    expect([...a.npm]).toEqual(['netlify-cli', '@openai/codex', 'vercel'])
+    expect([...a.npm]).toEqual(['netlify-cli', '@openai/codex', 'vercel', 'next', 'eslint-config-next'])
     expect([...readAllowed(join(root, 'missing.json')).owners]).toEqual(['szotasz', 'pohi99999'])
   })
 })
@@ -241,7 +241,7 @@ describe("the owner's built-in packages", () => {
   const builtIn = () => readAllowed(join(root, 'missing.json'))
   it('are exactly the upstream three plus the fork owner list, with no file', () => {
     const a = builtIn()
-    expect([...a.npm]).toEqual(['netlify-cli', '@openai/codex', 'vercel'])
+    expect([...a.npm]).toEqual(['netlify-cli', '@openai/codex', 'vercel', 'next', 'eslint-config-next'])
     expect([...a.pip]).toEqual(['mcp', 'pymupdf', 'pypdf', 'python-docx', 'openpyxl'])
   })
   it('let the three measured uses through', () => {
