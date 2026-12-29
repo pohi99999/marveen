@@ -149,7 +149,7 @@ Since 2026-10-22 the tarball can also carry SQLite databases from outside the re
 1. On the OLD machine: stop everything that polls a bot token, in this order:
    `launchctl bootout gui/$(id -u)/com.<MAIN_AGENT_ID>.channels` (and the dashboard,
    watchdogs), then confirm no `bun server.ts` / poller is left
-   (`pgrep -fl "claude .*--channels"`). Leaving the old poller alive = 409 on the new one.
+   (`pgrep -f "claude .*--channels"`). Leaving the old poller alive = 409 on the new one.
 2. On the NEW machine: start `com.<MAIN_AGENT_ID>.channels` (and dashboard). Confirm
    a fresh poller: `pgrep -P <channels_pid>` shows a `bun` child, `bot.pid`
    appears, `getWebhookInfo` `pending_update_count` drains to 0.

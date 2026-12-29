@@ -165,6 +165,8 @@ describe('the name has no other reader, and the main session still does not set 
     'scripts/hooks/calendar-invite-gate.py',
     // FORK (CALOWNCHANGE1223): the gate's own recorder, which writes nothing outside the main session
     'scripts/hooks/calendar_seen.py',
+    // the gate launcher only hands it on to that gate and decides nothing from it (HOOKFAILCLOSED1202, pinned below)
+    'scripts/hooks/gate-run.sh',
   ])
 
   it('only the launchers and the gate name it in src/ and scripts/ (the vault client, vault-resolve and the header helper do not)', () => {
@@ -174,6 +176,11 @@ describe('the name has no other reader, and the main session still does not set 
     for (const f of ['scripts/vault-dashboard-client.mjs', 'scripts/vault-resolve.mjs', 'scripts/vault-headers-helper.mjs']) {
       expect(read(f)).not.toContain('MARVEEN_MAIN_SESSION_ID')
     }
+  })
+
+  it('the gate launcher only hands it on: one line of its env list, no assignment and no comparison', () => {
+    const lines = read('scripts/hooks/gate-run.sh').split('\n').filter((l) => l.includes('MARVEEN_MAIN_SESSION_ID'))
+    expect(lines.map((l) => l.trim())).toEqual(['${MARVEEN_MAIN_SESSION_ID+"MARVEEN_MAIN_SESSION_ID=$MARVEEN_MAIN_SESSION_ID"} \\'])
   })
 
   it('no main launch path exports MARVEEN_AGENT_ID', () => {

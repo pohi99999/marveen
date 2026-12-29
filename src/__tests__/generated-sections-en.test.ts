@@ -143,6 +143,8 @@ const TRANSLATED_SPANS: Array<[hu: string, en: string]> = [
   ['"miért kell, mit javít"', '"why it is needed, what it fixes"'],
   ['[üzenet röviden]', '[the message in short]'],
   ['<tool_nev>', '<tool_name>'],
+  ['<feladat>', '<task>'],
+  ['<fájl>', '<file>'],
 ]
 const translate = (span: string) => TRANSLATED_SPANS.reduce((s, [hu, e]) => s.split(hu).join(e), span)
 
@@ -517,14 +519,14 @@ describe('the retired path of the English text (EGM review Major 2): per languag
 // their English twins are the FORK blocks in agent-scaffold.ts.
 const HU_SOURCE_HASHES: Record<string, string> = {
   'agent-id-header': 'aecb1a3b1848214a',
-  'api-helper': '8a10c6a3c36cd469',
+  'api-helper': '12671e290047ecbc',
   'autonomy': '37680101f37235c5',
   'background-checkpoint': '04505f8789507f70',
   'evidence': '798a5bef9e0be68f',
-  'fleet-auth': '93c48bc9916ec0da',
+  'fleet-auth': 'c3fa57fde04c3d65',
   'fleet-roster': '4849b0f0ec0dab70',
   'skill-section': 'ccb3df74b18e6c8f',
-  'claude-md-prompt': '72f39724149d3950',
+  'claude-md-prompt': 'f51188a05da762f7',
   'precompact-prompt': 'ba0d64daf27b1316',
   'mcp-list-channel': 'a7ccf3ed2f0ca342',
   'mcp-list-channel-short': 'c1583023a1e8fec1',
@@ -532,7 +534,7 @@ const HU_SOURCE_HASHES: Record<string, string> = {
   'message-close': 'e29b78836bf9a895',
   'pane-at-escape': '81d1f7d930d89739',
   'skills-path-trap': '68b8d2bf26548a9a',
-  'strict-api': 'dc821dc824d6f22c',
+  'strict-api': '3e97d03f2ffe4ca9',
   'system-directive-auth': '0160fd06ac666254',
 }
 

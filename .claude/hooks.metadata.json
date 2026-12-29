@@ -155,7 +155,7 @@
         "hook": "browser-content-notice",
         "gate": false,
         "purpose": "PostToolUse hook: envelope browser / search payloads as untrusted content.",
-        "fingerprint": "c1811ae4209812c253db0e16ea46ac5ebf6f795c596f850c1c7518fcdc85393d"
+        "fingerprint": "9e772f5889ba6b5b9f3f7ccac30591d77b70981b3e85ec5fb28318eda00ebf59"
       },
       {
         "index": 6,
@@ -193,6 +193,14 @@
       },
       {
         "index": 1,
+        "id": "post-tool-use-failure/browser-content-notice",
+        "hook": "browser-content-notice",
+        "gate": false,
+        "purpose": "PostToolUse hook: envelope browser / search payloads as untrusted content.",
+        "fingerprint": "a730048227cc743de5b279f949af5b26609cf39bbcce93ad5ba0cf989730c930"
+      },
+      {
+        "index": 2,
         "id": "post-tool-use-failure/memory-frontmatter-bash-gate",
         "hook": "memory-frontmatter-bash-gate",
         "gate": true,
@@ -263,7 +271,7 @@
         "hook": "outgoing-copy-gate",
         "gate": true,
         "purpose": "Copy QA gate on outgoing email (send / draft / reply / forward tool family).",
-        "fingerprint": "e11fd420a66a91f26b8ffb6f40055482ad9353981e8b4eb48f3f2fea83138aa7"
+        "fingerprint": "15d05b774807a66de1750bf9db9ed5e8f6d9bbd70b92168fbaba1da0946aa7ae"
       },
       {
         "index": 8,
@@ -367,7 +375,7 @@
         "hook": "email-approval-gate",
         "gate": true,
         "purpose": "Level-aware approval gate on outgoing email (send / draft / reply / forward tool family).",
-        "fingerprint": "0905f9181ea7894839c1de0320b0040737588781e953be2984766f5430c0a655"
+        "fingerprint": "98c058cdb6fc9236df6f22e5ec63976b13bc7771718604ce56ef91eaf7ac4646"
       },
       {
         "index": 21,
@@ -375,7 +383,7 @@
         "hook": "calendar-invite-gate",
         "gate": true,
         "purpose": "Calendar-invite and Drive-sharing approval gate (PreToolUse, fail-closed).",
-        "fingerprint": "faa3db7fa8d16ab1dff594ada5671d77c91c336635026102aefa5e48f455a070"
+        "fingerprint": "e3de5483a08f6fd934edd191b93853d78bccce8f2ef9aa084fa556c8eec9e5ab"
       },
       {
         "index": 22,
@@ -448,6 +456,14 @@
         "gate": true,
         "purpose": "PreToolUse hook (matcher: Bash): nothing fetched from a foreign source is run (GHCOMMENTMALWARE1220).",
         "fingerprint": "8277ec935ba40f98070ae0847ca0bbab53a766da7a4e1db24fcb0c84503cc0b9"
+      },
+      {
+        "index": 31,
+        "id": "pre-tool-use/google-cli-gate",
+        "hook": "google-cli-gate",
+        "gate": true,
+        "purpose": "PreToolUse gate on Bash: the Google command line tools may only read (GCALBASHROUTE1219).",
+        "fingerprint": "c7500b2cbd81caabe01c5b0fe651f649c94065078b40abe53a80e62fa4d57c57"
       }
     ],
     "Stop": [

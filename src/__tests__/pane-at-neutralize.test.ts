@@ -452,6 +452,7 @@ describe('tmux typing lives only in the listed files', () => {
     'src/web/tmux-keys.ts': 'argument builders only',
     'scripts/stuck-modal-guard.sh': 'C',
     'scripts/self-pace-gate.mjs': 'no typing: the gate that FORBIDS it matches on these words',
+    'scripts/hooks/google-cli-gate.py': 'no typing: the gate reads the command a tmux line would type',
     'src/web/main-model.ts': 'no typing: one owner-facing sentence names the command',
     // fork (merged 2026-11-17, v1.50.0): the two non-Claude engines and the computer-use dialog. The engine
     // senders type OUTSIDE text through their own one-line flattening, NOT through paneTyped(): the at-sign is
