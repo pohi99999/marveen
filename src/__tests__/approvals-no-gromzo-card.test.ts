@@ -85,7 +85,9 @@ describe('a category without a Gromzo card', () => {
       expect(gromzo_card).toBe('not_supported')
       expect(gromzo_note).toBe(routes.NO_GROMZO_CARD_NOTE)
       const stored = db.getApproval(r.body.id)!
-      expect(row).toEqual({ ...stored, notified_at: null })
+      // FORK: the answer never carries the owner's nonce (redactOwnerNonce); the stored row has one.
+      expect(stored.owner_nonce).toBeTruthy()
+      expect(row).toEqual({ ...stored, notified_at: null, owner_nonce: null })
       expect(stored).toMatchObject({ agent_id: 'samu', category, status: 'pending', content_hash: 'b'.repeat(64) })
     })
   }
@@ -136,7 +138,9 @@ describe('data_delete: only the memory delete, filed by its own route, has a car
     const { gromzo_card, gromzo_note, ...row } = r.body
     expect([gromzo_card, gromzo_note]).toEqual(['not_supported', routes.DATA_DELETE_NO_CARD_NOTE])
     const stored = db.getApproval(r.body.id)!
-    expect(row).toEqual({ ...stored, notified_at: null })
+    // FORK: the answer never carries the owner's nonce (redactOwnerNonce); the stored row has one.
+    expect(stored.owner_nonce).toBeTruthy()
+    expect(row).toEqual({ ...stored, notified_at: null, owner_nonce: null })
     expect(stored).toMatchObject({ agent_id: 'samu', category: 'data_delete', status: 'pending', content_hash: null })
   })
 

@@ -326,11 +326,11 @@ describe('what the button-free path keeps', () => {
 })
 
 it('a delete name that is not one plain folder is refused to the main session', async () => {
-  // both resolve to the agents/ folder itself, which safeJoin lets through
-  for (const name of ['x%2F..', '%2E%2F']) {
-    expect((await call(agent('DELETE', `/api/agents/${name}`, 403))).status).toBe(403)
+  // FORK: agentDir takes one path segment only (agent-config.ts), so a name with a separator or a dot segment is thrown out
+  // before the route reads the folder, for every caller: none of the three reaches the 403 or safeJoin.
+  for (const name of ['x%2F..', '%2E%2F', '..%2F']) {
+    await expect(call(agent('DELETE', `/api/agents/${name}`, 403))).rejects.toThrow('Invalid agent name')
   }
-  await expect(call(agent('DELETE', '/api/agents/..%2F', 403))).rejects.toThrow('Path traversal rejected')
   expect(existsSync(p('agents', 'og-sub'))).toBe(true)
   expect(rows()).toHaveLength(0)
 })

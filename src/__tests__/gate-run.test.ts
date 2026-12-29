@@ -606,7 +606,9 @@ describe('the calendar gate through the launcher, switched on, knows the main se
     mkdirSync(join(root, 'scripts', 'hooks'), { recursive: true })
     mkdirSync(join(root, 'store'))
     mkdirSync(join(root, 'agents', 'samu'), { recursive: true })
-    for (const f of ['gate-run.sh', 'calendar-invite-gate.py', 'gate_verdict.py']) {
+    // FORK: our calendar gate keeps the record of what was read in calendar_seen.py (CALOWNCHANGE1223) and clears it before a
+    // change; without that file the gate denies at the import (fail-closed), before the lookup this test is about.
+    for (const f of ['gate-run.sh', 'calendar-invite-gate.py', 'gate_verdict.py', 'calendar_seen.py']) {
       copyFileSync(join(REPO, 'scripts', 'hooks', f), join(root, 'scripts', 'hooks', f))
     }
     writeFileSync(join(root, 'store', '.gate-run-v2'), '')

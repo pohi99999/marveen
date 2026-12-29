@@ -334,10 +334,13 @@ describe('the decision', () => {
     const m = mxd()
     const [a, b] = [await onTheApp(m), await onTheApp(m)]
     expect(db.plainCardHash(a)).not.toBe(db.plainCardHash(b))
+    // FORK (approval-supersede.ts): the same requester's newer request with the same text closes the older one, so the first
+    // is rejected as replaced when the second is filed. Its card is still out, and a yes pressed on it approves nothing.
+    expect(row(a.id)).toMatchObject({ status: 'rejected', resolved_by: `superseded:${b.id}` })
     db.moveApprovalGromzoPost(b.id, 'pending', 'consuming')
     expect(db.decideApproval({ approvalId: b.id, status: 'approved', evidence: gromzo, expectedContentHash: db.plainCardHash(a) }).outcome).toBe('channel_refused')
     await gromzoDecisionTick(m.deps)
-    expect([row(a.id).status, row(b.id).status]).toEqual(['approved', 'pending'])
+    expect([row(a.id).status, row(b.id).status]).toEqual(['rejected', 'pending'])
   })
   it('the hash tells a null from an empty text', async () => {
     const a = await onTheApp(mxd())
