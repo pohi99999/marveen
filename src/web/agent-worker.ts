@@ -1136,6 +1136,8 @@ export function startWorkerSessionFor(ctx: WorkerCtx): void {
     : hasFleetOauthToken() ? `export CLAUDE_CODE_OAUTH_TOKEN="$(cat ${shArg(FLEET_OAUTH_TOKEN_PATH)})"; ` : ''
   // GCALAUTONOMY1219: the unset below: a worker is never the main session, also when the tmux server inherited
   // the main marker.
+  // FORK: each worker by its own name, the same value its settings file carries
+  const workerEffort = workerEffortLevel(ctx.effortName)
   const launch =
     oauthExport +
     `export CLAUDE_CONFIG_DIR=${shArg(ctx.configDir)}; ` +
@@ -1146,6 +1148,8 @@ export function startWorkerSessionFor(ctx: WorkerCtx): void {
     `export CLAUDE_CODE_DISABLE_AGENT_VIEW=1; ` +
     // ROOTRESPAWN1001: IS_SANDBOX=1 on a root host (see root-sandbox-env.ts).
     `${ROOT_SANDBOX_ENV}; ` +
+    // AGENT_EFFORT_LEVEL for the worker: only an explicit worker=<level> pair.
+    (workerEffort ? `export CLAUDE_CODE_EFFORT_LEVEL=${shArg(workerEffort)}; ` : '') +
     customEnvPrefix +
     `cd ${shArg(ctx.home)} && ` +
     `${shArg(claudeLaunchBin)} --dangerously-skip-permissions --model ${shArg(workerModel)} ` +
@@ -1466,7 +1470,10 @@ async function runWorkerAttempt(ctx: WorkerCtx, message: string, timeoutMs: numb
         return { kind: 'auth' }
       }
       if (decision === 'timeout') {
-        logger.warn({ reqId, timeoutMs, session: ctx.session }, 'agent-worker: request timed out')
+        // The session still holds the request, running or never submitted: the next one's /clear would be typed
+        // behind it and send it late.
+        logger.warn({ reqId, timeoutMs, session: ctx.session }, 'agent-worker: request timed out, restarting the session')
+        restartWorkerSession(ctx)
         return { kind: 'fail', error: `worker timeout after ${Math.round(timeoutMs / 1000)}s` }
       }
       if (decision === 'dead') {

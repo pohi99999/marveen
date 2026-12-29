@@ -34,6 +34,7 @@ Minden lap két szemszögből mutatja be a funkciót:
 | [Proaktív hírszerző (intel registry)](intel-registry.md) | Óránkénti gyűjtő + napi brief közös SQLite tény-registry-vel, dedup + tény-életciklus |
 | [Háttér-feladatok](background-tasks.md) | Leválasztott, hosszú feladatok futtatása + értesítés |
 | [Piros gomb: a flotta fagyasztása](fleet-freeze.md) | Egy mozdulattal leállítható flotta: eszközhívás-tiltás, álló háttér-ciklusok, feloldás csak a gazdának |
+| [Perjeles parancsok a Gromzóból](gromzo-commands.md) | A gazda `/status`, `/stop`, `/new` és társai a fő ágens Gromzo-beszélgetéséből, modellkör nélkül: az út, az eltérések, ki küldhet (angolul) |
 | [Meta Graph olvasó](meta-graph-olvasas.md) | Csak olvasó Facebook/Instagram Graph-hívások egy paranccsal: kizárólag GET, a token a store-ból, közös hívásszám-szünet ([EN](en/meta-graph-read.md)) |
 | [Hook-metaadatok és env-kapcsolók](hook-metaadatok.md) | Oldalfájl a settings.json hookjai mellett: a CI megfogja a csendes hook-átírást, átrendezést és a hiányzó szkriptet; naplózó hook env-ből kikapcsolható, kapu soha ([EN](en/hook-metadata.md)) |
 | [Nehéz-feladat kapu](heavy-job-gate.md) | Egyszerre egy nehéz feladat (render, teljes tesztsor, build) érkezési sorrendben, memória-padló és saját cgroup-memóriakeret; opt-in, csak Linuxon |
@@ -48,10 +49,10 @@ Minden lap két szemszögből mutatja be a funkciót:
 _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (doctor.sh, CI) elbukik, ha elavult. Kézzel ne szerkeszd. Csak követett fájlokból számol (az `agents/` és a `.mcp.json` host-lokális, ezért nincs itt)._
 
 - Route-modulok (`src/web/routes/*.ts`): **76**, egyedi `/api/...` útvonal-literál bennük: **238**
-- Claude Code hookok (`.claude/settings.json`): **8** esemény, **66** bejegyzés, **33** szkript a `scripts/hooks/` alatt
+- Claude Code hookok (`.claude/settings.json`): **8** esemény, **69** bejegyzés, **34** szkript a `scripts/hooks/` alatt
 - Seed ütemezett feladatok (`scheduled-tasks/`): **8** -- dream-engine, heti-mentes-kulso, ledger-live-drain, memoria-heartbeat, memoria-konzisztencia, napi-mentes, reggeli-napindito, usage-collect
 - Git-hook telepítők (`scripts/install-*-hook.sh`): **10** -- channel-image, commit-identity, git-guard, hook-proof, prod-tree-guard, review-gate, secret-gate, slack-progress, telegram-image, telegram-progress
-- Dokumentációs lapok a `docs/` alatt: **82**, ebből a fenti táblázat linkel **29**
+- Dokumentációs lapok a `docs/` alatt: **84**, ebből a fenti táblázat linkel **30**
 
 ### Lapok, amiket a fenti táblázat még nem sorol be
 
@@ -73,6 +74,7 @@ _Ezt a blokkot a `node scripts/docs-drift.mjs --write` frissíti; a `--check` (d
 - [destruktiv-kapu-hamis-pozitiv-meres](destruktiv-kapu-hamis-pozitiv-meres.md)
 - [disk-modal-guards](disk-modal-guards.md)
 - [docker](docker.md)
+- [download-exec-gate](download-exec-gate.md)
 - [external-skill-catalog](external-skill-catalog.md)
 - [flotta-migracio](flotta-migracio.md)
 - [google-calendar-drive-service-account](google-calendar-drive-service-account.md)

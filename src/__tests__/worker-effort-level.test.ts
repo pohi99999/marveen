@@ -93,6 +93,9 @@ it('the two live workers carry the two names, and the setting accepts them', () 
   expect(workerContexts().map((c) => c.effortName)).toEqual(['worker', 'worker-fast'])
   const def = getSettingDefinition(KEY)!
   expect(validateSettingValue(def, 'tablaor=medium,worker=medium,worker-fast=medium').ok).toBe(true)
-  expect(validateSettingValue(def, 'worker=xhigh').ok).toBe(false)
-  expect(workerEffortLevelFor('worker=xhigh', 'worker')).toBeNull()
+  // xhigh is a level since upstream v1.58.0
+  expect(validateSettingValue(def, 'worker=xhigh').ok).toBe(true)
+  expect(workerEffortLevelFor('worker=xhigh', 'worker')).toBe('xhigh')
+  expect(validateSettingValue(def, 'worker=utmost').ok).toBe(false)
+  expect(workerEffortLevelFor('worker=utmost', 'worker')).toBeNull()
 })
