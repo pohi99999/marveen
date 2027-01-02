@@ -426,7 +426,10 @@ describe('2nd PR: the F4 order, the recovery ref, the git-config lock, the confl
     expect(names).toContain('20260107T000000Z')
     expect(names).toContain('20260104T000000Z')
     expect(names).not.toContain('20260103T000000Z')
-    expect(names.some((n) => n.startsWith('2026111') || n.startsWith('2026') && !n.startsWith('202601'))).toBe(true)
+    // No year in what is expected of the new name: the run writes it from the clock (this line said "2026" until 2027 came).
+    const seeded = names.filter((n) => /^2026010\dT000000Z$/.test(n)).sort()
+    expect(seeded).toEqual(['20260104T000000Z', '20260105T000000Z', '20260106T000000Z', '20260107T000000Z'])
+    expect(names.filter((n) => !seeded.includes(n))).toEqual([expect.stringMatching(/^\d{8}T\d{6}Z$/)])
   })
 
   it('a .gitconfig in the fixed HOME (store/, caller-writable) is not read: its hook does not run', async () => {
